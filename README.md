@@ -73,6 +73,7 @@ provider itself is covered under [Upgrading the provider](#upgrading-the-provide
 | Authentication | ✅ | an administrative user, seeded from `spec.userSecretRef` or generated, with password rotation; `default` user and replica-to-replica traffic authenticated (see [Connecting](#connecting)) |
 | TLS | ✅ | opt-in per Instance via `spec.parameters.tls`: clients, distributed queries, replication and Keeper over TLS; bring your own CA as a cert-manager issuer or a certificate Secret; see [TLS](#tls) |
 | Pod scheduling | ✅ | `spec.components.engine.schedulingPolicy`; see [Pod placement](#pod-placement) |
+| Stop / start | ✅ | `spec.lifecycle.runPolicy: Stopped` stops ClickHouse and Keeper and keeps the volumes; see [Stopping](#stopping) |
 
 Stateful workloads additionally report:
 
@@ -556,6 +557,26 @@ spec:
 
 In the `replicated` topology Keeper and ClickHouse changes form one action. Any edit to the
 `Instance` applies a held change along with it.
+
+### Stopping
+
+Set an Instance's run policy to stop its compute and keep its data, then start it later:
+
+```yaml
+spec:
+  lifecycle:
+    runPolicy: Stopped   # Running starts it
+```
+
+The provider sets the operator's `spec.stop` on the `ClickHouseInstallation` and, in the
+`replicated` topology, the `ClickHouseKeeperInstallation`. The operator scales them to zero
+and removes the client Service; the volumes stay. ClickHouse stops before Keeper, since its
+replicated tables need Keeper while it runs, and on start Keeper starts first. The
+Instance reports `Stopping`, then `Stopped`, and `Starting` until it is `Ready` again.
+
+While the Instance is stopped, OpenEverest rejects other changes to its spec (start it
+first, or change it in a later update), holds maintenance, and holds backups and restores
+until it starts. Deleting a stopped Instance works as usual.
 
 ### Rejected changes
 

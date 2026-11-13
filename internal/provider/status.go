@@ -103,6 +103,16 @@ func (p *Provider) Status(c *controller.Context) (controller.Status, error) {
 	if err != nil {
 		return controller.Status{}, err
 	}
+	if stopRequested(c) {
+		if o.chi == nil {
+			return withDesiredReplicas(c, controller.Stopping("Creating ClickHouse")), nil
+		}
+		if o.replicated && o.chk == nil {
+			return withDesiredReplicas(c, controller.Stopping("Creating ClickHouse Keeper")), nil
+		}
+		status, err := stopStatus(c, o.chi, o.chk)
+		return withDesiredReplicas(c, status), err
+	}
 	status := withDesiredReplicas(c, observe(o))
 
 	// The connection details are reported as soon as clients can connect,

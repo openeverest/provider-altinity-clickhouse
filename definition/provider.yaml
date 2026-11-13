@@ -4,6 +4,9 @@
 
 name: altinity-clickhouse
 
+lifecycle:
+  stop: {}
+
 # Instance-wide parameters (Instance.spec.parameters), a Go type in
 # definition/types.go.
 parametersSchema: Parameters

@@ -232,7 +232,8 @@ func inputsHash(c *controller.Context) (string, error) {
 		Backup        *corev1alpha1.InstanceBackupSpec `json:"backup,omitempty"`
 		ActiveRestore string                           `json:"activeRestore,omitempty"`
 		Credentials   string                           `json:"credentials,omitempty"`
-	}{spec.Version, spec.Topology, spec.Parameters, spec.Components, spec.Backup, restoreInput, credentials})
+		Stopped       bool                             `json:"stopped,omitempty"`
+	}{spec.Version, spec.Topology, spec.Parameters, spec.Components, spec.Backup, restoreInput, credentials, stored.StopRequested()})
 }
 
 // specHash fingerprints a rendered object's spec.
