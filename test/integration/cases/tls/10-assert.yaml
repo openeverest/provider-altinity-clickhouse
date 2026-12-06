@@ -116,7 +116,7 @@ spec:
   podSelector:
     matchLabels:
       clickhouse.altinity.com/chi: itest-ch-tls
-  (ingress[0].ports[*].port): [8443, 9440, 9363]
+  (ingress[0].ports[*].port): [8443, 9440, 9363, 7171]
   (ingress[1].ports[*].port): [8123, 9000, 9009, 9010]
 ---
 apiVersion: core.openeverest.io/v1alpha1
