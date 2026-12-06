@@ -127,7 +127,7 @@ func TestRolloutBaselinesClusterWithoutRecord(t *testing.T) {
 	state := rolloutState(t, c)
 	require.NotNil(t, state)
 	assert.NotEmpty(t, state.Data["chi.spec"])
-	assert.NotEmpty(t, state.Data["chi.inputs-v3"])
+	assert.NotEmpty(t, state.Data["chi.inputs-v4"])
 }
 
 func TestRolloutAppliesUnchangedRendering(t *testing.T) {
@@ -346,7 +346,7 @@ func TestRolloutHoldsChangeOnLegacyRecord(t *testing.T) {
 	applied, c = syncStandalone(t, instance, completedCHI(), legacy)
 	assert.Len(t, applied, 1)
 	state := rolloutState(t, c)
-	assert.NotEmpty(t, state.Data["chi.inputs-v3"])
+	assert.NotEmpty(t, state.Data["chi.inputs-v4"])
 }
 
 // A record of the previous format (<cr>.instance, before credentials were

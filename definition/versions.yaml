@@ -49,6 +49,12 @@ componentTypes:
       image: clickhouse/clickhouse-keeper:25.3.5
       deprecated: true
 
+  clickhouse-backup:
+    defaultVersion: "2.8.3"
+    versions:
+    - version: "2.8.3"
+      image: altinity/clickhouse-backup:2.8.3
+
 # Version bundles: curated sets of compatible component versions.
 # Users set spec.version to a bundle name; the runtime resolves per-component versions.
 # The bundle named by defaultVersion is used when spec.version is omitted.
@@ -59,20 +65,25 @@ versions:
   components:
     engine: "26.8.31.2"
     keeper: "26.8.31.2"
+    backupAgent: "2.8.3"
 - name: "26.3"
   components:
     engine: "26.3.56.2"
     keeper: "26.3.56.2"
+    backupAgent: "2.8.3"
 # Past end of support: kept for existing instances.
 - name: "25.3"
   components:
     engine: "25.3.14.14"
     keeper: "25.3.14.14"
+    backupAgent: "2.8.3"
 - name: "25.5"
   components:
     engine: "25.5.2"
     keeper: "25.3.14.14"
+    backupAgent: "2.8.3"
 - name: "24.8"
   components:
     engine: "24.8.14"
     keeper: "25.3.14.14"
+    backupAgent: "2.8.3"

@@ -13,6 +13,8 @@ definition/
 ├── provider.yaml                    # Provider name + component→type mapping
 ├── versions.yaml                    # Component types and their version/image catalog
 ├── types.go                         # Shared types: instance parameters (TLS)
+├── backupclasses/
+│   └── <name>/                      # BackupClass, UI and parameter schemas
 ├── components/
 │   └── types.go                     # Component custom spec types
 └── topologies/
@@ -28,6 +30,7 @@ definition/
 | `provider.yaml` | Names the provider and maps logical component names to types. | When adding/removing a component. |
 | `versions.yaml` | Lists available versions and container images per component type. | When adding operator releases. |
 | `types.go` | Shared Go types used across the provider, among them `Parameters`: the instance-wide `spec.parameters` (TLS). | When adding provider-wide types or instance-wide parameters. |
+| `backupclasses/<name>/` | Defines storage compatibility and per-operation schemas. | When adding or changing a BackupClass. |
 | `components/types.go` | Go structs for component custom specs. | When a component needs custom config. |
 | `topologies/<name>/topology.yaml` | Defines a deployment topology and its UI rendering. | When adding a topology or changing its UI. |
 | `topologies/<name>/types.go` | Go struct for topology-specific custom config. | When a topology needs custom config fields. |
@@ -77,4 +80,8 @@ release or security advisory):
    that drops it, so upgrading the provider is blocked while Instances still use it.
 5. Run `make generate`, update the README versions table, and run the `upgrade`
    integration case.
+
+The `clickhouse-backup` image is catalogued as the `backupAgent` component and
+pinned in every ClickHouse bundle, so releases do not depend on a mutable
+`stable` tag.
 

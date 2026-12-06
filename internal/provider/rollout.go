@@ -187,7 +187,7 @@ func rolloutStateName(instanceName string) string {
 // the runtime-prepared Instance), v2 <cr>.instance (without credentials).
 const (
 	specSuffix   = ".spec"
-	inputsSuffix = ".inputs-v3"
+	inputsSuffix = ".inputs-v4"
 	// targetKey records the approval token of the change last applied. A
 	// change applied in steps (see keeperWiring) shares one token, derived
 	// from where the steps lead, so its later steps go on without asking
@@ -196,8 +196,9 @@ const (
 )
 
 // inputsHash fingerprints the stored Instance fields the CRs are rendered
-// from. Maintenance approvals, backups and the deletion policy are left out:
-// changing them is not a change to the cluster.
+// from. Maintenance approvals and the deletion policy are left out. Backup
+// configuration participates because enabling it adds and configures the
+// clickhouse-backup sidecar.
 func inputsHash(c *controller.Context) (string, error) {
 	stored := &corev1alpha1.Instance{}
 	if err := c.Get(stored, c.Name()); err != nil {
@@ -214,12 +215,13 @@ func inputsHash(c *controller.Context) (string, error) {
 		credentials = userCredentialsRevision(secret)
 	}
 	return hashJSON(struct {
-		Version     string `json:"version,omitempty"`
-		Topology    any    `json:"topology,omitempty"`
-		Parameters  any    `json:"parameters,omitempty"`
-		Components  any    `json:"components,omitempty"`
-		Credentials string `json:"credentials,omitempty"`
-	}{spec.Version, spec.Topology, spec.Parameters, spec.Components, credentials})
+		Version     string                           `json:"version,omitempty"`
+		Topology    any                              `json:"topology,omitempty"`
+		Parameters  any                              `json:"parameters,omitempty"`
+		Components  any                              `json:"components,omitempty"`
+		Backup      *corev1alpha1.InstanceBackupSpec `json:"backup,omitempty"`
+		Credentials string                           `json:"credentials,omitempty"`
+	}{spec.Version, spec.Topology, spec.Parameters, spec.Components, spec.Backup, credentials})
 }
 
 // specHash fingerprints a rendered object's spec.

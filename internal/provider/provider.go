@@ -17,6 +17,7 @@ package provider
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +46,7 @@ import (
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/definition"
+	"github.com/openeverest/provider-altinity-clickhouse/definition/backupclasses"
 	"github.com/openeverest/provider-altinity-clickhouse/definition/components"
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -55,11 +57,17 @@ var _ controller.ProviderInterface = (*Provider)(nil)
 // Provider implements controller.ProviderInterface for ClickHouse via the Altinity operator.
 type Provider struct {
 	controller.BaseProvider
+	backupClient   *http.Client
+	backupEndpoint func(*corev1.Pod) string
 }
 
 // New creates a new Provider instance.
 func New() *Provider {
-	return &Provider{
+	p := &Provider{
+		backupClient: &http.Client{Timeout: 30 * time.Second},
+		backupEndpoint: func(pod *corev1.Pod) string {
+			return fmt.Sprintf("http://%s:%d", pod.Status.PodIP, common.BackupAPIPort)
+		},
 		BaseProvider: controller.BaseProvider{
 			ProviderName: common.ProviderName,
 			SchemeFuncs: []func(*runtime.Scheme) error{
@@ -97,6 +105,8 @@ func New() *Provider {
 			},
 		},
 	}
+	p.SetShippedBackupClasses(backupclasses.Shipped())
+	return p
 }
 
 // Sync applies the resources the selected topology needs.
@@ -492,7 +502,15 @@ func buildCHIWired(c *controller.Context, l clusterLayout, keeper keeperWiring) 
 		return nil, err
 	}
 	applyInterserverAuth(settings, cluster, secretName)
-	podSpec := corev1.PodSpec{Containers: []corev1.Container{container}}
+	backupContainer, err := buildBackupContainer(c)
+	if err != nil {
+		return nil, fmt.Errorf("build clickhouse-backup sidecar: %w", err)
+	}
+	containers := []corev1.Container{container}
+	if backupContainer != nil {
+		containers = append(containers, *backupContainer)
+	}
+	podSpec := corev1.PodSpec{Containers: containers}
 	applySchedulingPolicy(&podSpec, engine.SchedulingPolicy, podLabels)
 
 	spec := chiv1.ChiSpec{

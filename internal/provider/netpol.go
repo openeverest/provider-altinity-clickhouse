@@ -111,7 +111,7 @@ func plaintextPolicy(c *controller.Context) (*networkingv1.NetworkPolicy, error)
 			PodSelector: pods,
 			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
 			Ingress: []networkingv1.NetworkPolicyIngressRule{
-				{Ports: tcpPorts(common.HTTPSPort, common.TCPSecurePort, common.MetricsPort)},
+				{Ports: tcpPorts(common.HTTPSPort, common.TCPSecurePort, common.MetricsPort, common.BackupAPIPort)},
 				{
 					From:  []networkingv1.NetworkPolicyPeer{{PodSelector: &pods}, operator},
 					Ports: tcpPorts(common.HTTPPort, common.TCPPort, common.InterserverHTTPPort, common.InterserverHTTPSPort),

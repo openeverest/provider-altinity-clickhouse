@@ -80,10 +80,10 @@ Stateful workloads additionally report:
 |---|---|---|
 | Persistent storage | ✅ | `spec.components.engine.storage`; volumes are retained on deletion by default, see [Data retention](#data-retention) |
 | Storage expansion | ✅ | when the StorageClass allows volume expansion; growing volumes on one that does not is rejected |
-| Backups (on demand) | ❌ | planned |
-| Backups (scheduled) | ❌ | planned |
-| Point-in-time recovery | ❌ | planned |
-| Restore | ❌ | planned |
+| Backups (on demand) | ✅ | `clickhouse-backup` sidecar, S3-compatible storage |
+| Backups (scheduled) | ❌ | on-demand Backup CRs only |
+| Point-in-time recovery | ❌ | full backups, not a PITR stream |
+| Restore | ✅ | restore a Backup into an existing Instance |
 
 ## Prerequisites
 
@@ -646,6 +646,43 @@ Releases before the monitoring contract created a `PodMonitor` named
 `<instance>-metrics` for the engine's `podMonitor` parameter. On upgrade the provider
 deletes it; list a destination to keep the metrics flowing. The parameter is still
 accepted, since Instances created from the UI carry it, but has no effect.
+
+### Backups and restores
+
+The provider ships the `clickhouse-backup` BackupClass. It supports one
+S3-compatible BackupStorage per Instance, using AccessKey authentication.
+Enabling `spec.backup` adds the versioned sidecar. Create a standard
+OpenEverest Backup CR for an on-demand snapshot:
+
+```yaml
+spec:
+  origin:
+    type: Instance
+    instanceRef:
+      name: my-clickhouse
+  classRef:
+    name: clickhouse-backup
+  storageRef:
+    name: my-s3
+```
+
+Restore uses a standard Restore CR; the target Instance registers the same
+BackupStorage:
+
+```yaml
+spec:
+  instanceRef:
+    name: my-clickhouse
+  dataSource:
+    type: Backup
+    backup:
+      backupRef:
+        name: my-backup
+```
+
+For multi-shard clusters the provider snapshots the first available replica of
+each shard. Restore recreates schema on every replica, then restores data on
+one replica per shard. Scheduled backups and PITR are not advertised.
 
 ## Topologies
 

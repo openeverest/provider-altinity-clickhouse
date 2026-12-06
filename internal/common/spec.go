@@ -30,6 +30,12 @@ const (
 	// (replicated topology only).
 	ComponentKeeper = "keeper"
 
+	// ComponentBackupAgent is the clickhouse-backup sidecar.
+	ComponentBackupAgent = "backupAgent"
+
+	// ComponentTypeClickHouseBackup is the clickhouse-backup component type.
+	ComponentTypeClickHouseBackup = "clickhouse-backup"
+
 	// KeeperDefaultCPU, KeeperDefaultMemory and KeeperDefaultStorage size each
 	// Keeper node when the keeper component does not say otherwise.
 	KeeperDefaultCPU     = "500m"
@@ -105,6 +111,13 @@ const (
 	// containers in their pod templates.
 	ContainerClickHouse = "clickhouse"
 	ContainerKeeper     = "clickhouse-keeper"
+	ContainerBackup     = "clickhouse-backup"
+
+	// BackupAPIPort is the clickhouse-backup HTTP API port.
+	BackupAPIPort = 7171
+
+	// LabelCHIReplica is the Altinity label naming a ClickHouse host's replica.
+	LabelCHIReplica = "clickhouse.altinity.com/replica"
 
 	// LabelCHIReclaimPolicy and LabelCHKReclaimPolicy are the PVC labels the
 	// Altinity operator reads a volume's reclaim policy from when deciding

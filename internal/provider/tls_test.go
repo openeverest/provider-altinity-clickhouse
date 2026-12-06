@@ -334,7 +334,7 @@ func TestPlaintextPolicyFollowsAppliedCHI(t *testing.T) {
 
 	open := policy.Spec.Ingress[0]
 	assert.Empty(t, open.From, "anyone reaches the secure ports and metrics")
-	assert.Equal(t, []int32{8443, 9440, 9363}, policyPorts(open.Ports))
+	assert.Equal(t, []int32{8443, 9440, 9363, 7171}, policyPorts(open.Ports))
 
 	restricted := policy.Spec.Ingress[1]
 	assert.Equal(t, []int32{8123, 9000, 9009, 9010}, policyPorts(restricted.Ports))

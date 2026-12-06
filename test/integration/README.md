@@ -184,6 +184,16 @@ Bring your own CA, with a company CA set up as a cert-manager `ClusterIssuer`
 The CI cluster does not enforce NetworkPolicies, so blocking the plaintext
 ports is only asserted through the policies themselves.
 
+### `backup`
+
+Starts an in-cluster S3-compatible endpoint, provisions a two-replica
+replicated Instance with the clickhouse-backup sidecar, and:
+
+1. Creates an on-demand Backup CR and waits for `Succeeded`.
+2. Drops the source table.
+3. Creates a Restore CR, waits for `Succeeded`, and verifies the row on every
+   replica.
+
 ### `upgrade-replicated`
 
 Provisions a replicated Instance (2 replicas, 3 Keeper nodes) on the `26.3`
