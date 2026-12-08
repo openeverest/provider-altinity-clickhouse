@@ -47,6 +47,10 @@ func TestNativeBackupConfigAndSchedule(t *testing.T) {
 	c := newTestContext(t, instance, credentials, backupAccepted(storage), storageSecret)
 
 	require.NoError(t, ensureBackupStorageSecret(c))
+	chi, err := buildCHI(c, layout(c))
+	require.NoError(t, err)
+	chi.Status = &chiv1.Status{Status: chiv1.StatusCompleted}
+	require.NoError(t, c.Client().Create(c.Context(), chi))
 	require.NoError(t, syncBackupSchedules(c))
 
 	secret := &corev1.Secret{}
@@ -67,13 +71,24 @@ func TestNativeBackupConfigAndSchedule(t *testing.T) {
 	assert.Equal(t, int32(7), schedule.Spec.Schedules[0].Keep)
 	assert.False(t, schedule.Spec.Suspend.IsTrue())
 
-	chi, err := buildCHI(c, layout(c))
-	require.NoError(t, err)
 	assert.Equal(t, secret.Name, chi.Spec.Backup.GetStorageConfigSecretName())
 	require.Len(t, chi.Spec.Templates.PodTemplates, 1)
 	require.Len(t, chi.Spec.Templates.PodTemplates[0].Spec.Containers, 2)
 	assert.Equal(t, common.ContainerBackup, chi.Spec.Templates.PodTemplates[0].Spec.Containers[1].Name)
 	assert.Equal(t, "altinity/clickhouse-backup:2.8.3", chi.Spec.Templates.PodTemplates[0].Spec.Containers[1].Image)
+}
+
+func TestBackupScheduleWaitsForCompletedCHI(t *testing.T) {
+	instance, credentials := backupTestInstance()
+	instance.Spec.Backup.Storages[0].Schedules = []corev1alpha1.InstanceBackupSchedule{{
+		Name: "minute", Enabled: true, Cron: "* * * * *",
+	}}
+	storage, storageSecret := backupTestStorage()
+	c := newTestContext(t, instance, credentials, backupAccepted(storage), storageSecret)
+
+	require.NoError(t, syncBackupSchedules(c))
+	assert.Error(t, c.Get(&chiv1.ClickHouseBackupSchedule{},
+		backupScheduleResourceName(instance.Name, "minute")))
 }
 
 func TestBackupOperatorCredentialsPopulateGeneratedSecret(t *testing.T) {
@@ -148,22 +163,21 @@ func TestCrossInstanceRestoreTemporarilyUsesSourcePath(t *testing.T) {
 	assert.Equal(t, restore.Name, desired.Restore.Name)
 	assert.Equal(t, source.Status.Path, desired.Path)
 	require.NoError(t, ensureBackupStorageSecret(c))
-	require.NoError(t, syncBackupSchedules(c))
 
 	secret := &corev1.Secret{}
 	require.NoError(t, c.Get(secret, desired.SecretName))
 	assert.Contains(t, string(secret.Data[backupConfigKey]),
 		"path: "+source.Status.Path+"/{cluster}/{shard}")
 
-	schedule := &chiv1.ClickHouseBackupSchedule{}
-	require.NoError(t, c.Get(schedule, backupScheduleResourceName(instance.Name, "daily")))
-	assert.False(t, schedule.Spec.Suspend.IsTrue(),
-		"the Altinity ClickHouseRestore coordinates schedules; the provider must not suspend them independently")
-
 	chi, err := buildCHI(c, layout(c))
 	require.NoError(t, err)
 	chi.Status = &chiv1.Status{Status: chiv1.StatusCompleted}
 	require.NoError(t, c.Client().Create(c.Context(), chi))
+	require.NoError(t, syncBackupSchedules(c))
+	schedule := &chiv1.ClickHouseBackupSchedule{}
+	require.NoError(t, c.Get(schedule, backupScheduleResourceName(instance.Name, "daily")))
+	assert.False(t, schedule.Spec.Suspend.IsTrue(),
+		"the Altinity ClickHouseRestore coordinates schedules; the provider must not suspend them independently")
 	generatedConfig, err := renderBackupStorageConfig(c, desired)
 	require.NoError(t, err)
 	require.NoError(t, c.Client().Create(c.Context(), &corev1.Secret{

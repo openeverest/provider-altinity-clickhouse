@@ -274,6 +274,16 @@ func syncBackupSchedules(c *controller.Context) error {
 	if spec == nil || !spec.Enabled {
 		return removeStaleBackupSchedules(c, nil)
 	}
+	chi := &chiv1.ClickHouseInstallation{}
+	if err := c.Get(chi, c.Name()); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		return fmt.Errorf("get ClickHouseInstallation for backup schedules: %w", err)
+	}
+	if !chiInstallation(chi).rolledOut() {
+		return nil
+	}
 	storages, err := c.BackupStorages()
 	if err != nil {
 		return err
