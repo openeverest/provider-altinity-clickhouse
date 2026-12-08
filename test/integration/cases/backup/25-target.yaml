@@ -16,6 +16,9 @@ spec:
         limits:
           cpu: "1"
           memory: 1Gi
+        requests:
+          cpu: 100m
+          memory: 256Mi
       storage:
         size: 10Gi
     keeper:
@@ -24,5 +27,8 @@ spec:
         limits:
           cpu: 500m
           memory: 1Gi
+        requests:
+          cpu: 100m
+          memory: 256Mi
       storage:
         size: 5Gi

@@ -93,8 +93,6 @@ spec:
                 sleep 2
               done
               [ "$FOUND" = yes ]
-              kubectl delete instance -n default itest-ch-backup --wait=false
-              kubectl wait -n default --for=delete instance/itest-ch-backup --timeout=180s
         - apply:
             file: 25-target.yaml
         - assert:
