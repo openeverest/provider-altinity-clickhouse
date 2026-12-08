@@ -478,12 +478,12 @@ func translateBackupSchedule(cron string) (chiv1.BackupPeriod, string, *int32, e
 	if month != "*" {
 		return "", "", nil, fmt.Errorf("cron %q selects months, which the operator schedule cannot express", cron)
 	}
-	parse := func(field string, min, max int) (int, error) {
-		value, err := strconv.Atoi(field)
+	parse := func(field string, min, max int64) (int32, error) {
+		value, err := strconv.ParseInt(field, 10, 32)
 		if err != nil || value < min || value > max {
 			return 0, fmt.Errorf("field %q must be one value from %d to %d", field, min, max)
 		}
-		return value, nil
+		return int32(value), nil
 	}
 	if minute == "*" && hour == "*" && dayOfMonth == "*" && dayOfWeek == "*" {
 		return chiv1.BackupPeriodMinute, "", nil, nil
@@ -512,13 +512,13 @@ func translateBackupSchedule(cron string) (chiv1.BackupPeriod, string, *int32, e
 		if err != nil {
 			return "", "", nil, fmt.Errorf("cron %q: %w", cron, err)
 		}
-		return chiv1.BackupPeriodWeekly, timeValue, ptrInt32(int32(day)), nil
+		return chiv1.BackupPeriodWeekly, timeValue, ptrInt32(day), nil
 	case dayOfMonth != "*" && dayOfWeek == "*":
 		day, err := parse(dayOfMonth, 1, 31)
 		if err != nil {
 			return "", "", nil, fmt.Errorf("cron %q: %w", cron, err)
 		}
-		return chiv1.BackupPeriodMonthly, timeValue, ptrInt32(int32(day)), nil
+		return chiv1.BackupPeriodMonthly, timeValue, ptrInt32(day), nil
 	default:
 		return "", "", nil, fmt.Errorf("cron %q combines day-of-month and day-of-week, which the operator schedule cannot express", cron)
 	}

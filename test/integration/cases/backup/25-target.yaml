@@ -14,15 +14,15 @@ spec:
       replicas: 2
       resources:
         limits:
-          cpu: 250m
-          memory: 512Mi
+          cpu: "1"
+          memory: 1Gi
       storage:
         size: 10Gi
     keeper:
       type: clickhouse-keeper
       resources:
         limits:
-          cpu: 100m
-          memory: 256Mi
+          cpu: 500m
+          memory: 1Gi
       storage:
         size: 5Gi

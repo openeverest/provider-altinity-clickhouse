@@ -78,6 +78,23 @@ spec:
               done
     - name: cross-restore
       try:
+        - script:
+            content: |
+              set -eu
+              FOUND=
+              for i in $(seq 1 90); do
+                NAMES=$(kubectl get backups -n default \
+                  -o jsonpath='{range .items[?(@.spec.scheduleName=="minute")]}{.metadata.name}{"\n"}{end}')
+                for NAME in $NAMES; do
+                  STATE=$(kubectl get backup -n default "$NAME" -o jsonpath='{.status.state}')
+                  [ "$STATE" = Succeeded ] && FOUND=yes && break 2
+                  [ "$STATE" = Failed ] && exit 1
+                done
+                sleep 2
+              done
+              [ "$FOUND" = yes ]
+              kubectl delete instance -n default itest-ch-backup --wait=false
+              kubectl wait -n default --for=delete instance/itest-ch-backup --timeout=180s
         - apply:
             file: 25-target.yaml
         - assert:
