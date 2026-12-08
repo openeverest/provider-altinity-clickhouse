@@ -15,6 +15,11 @@ definition/
 ├── types.go                         # Shared types: instance parameters (TLS)
 ├── components/
 │   └── types.go                     # Component custom spec types
+├── backupclasses/
+│   └── clickhouse-backup/
+│       ├── class.yaml               # S3/TLS/schedule capability declaration
+│       ├── types.go                 # Backup and restore parameter schemas
+│       └── ui.yaml                  # Backup modal rendering
 └── topologies/
     └── /
         ├── topology.yaml            # Topology config + UI schema (co-located)
@@ -29,6 +34,7 @@ definition/
 | `versions.yaml` | Lists available versions and container images per component type. | When adding operator releases. |
 | `types.go` | Shared Go types used across the provider, among them `Parameters`: the instance-wide `spec.parameters` (TLS). | When adding provider-wide types or instance-wide parameters. |
 | `components/types.go` | Go structs for component custom specs. | When a component needs custom config. |
+| `backupclasses/<name>/class.yaml` | Backup execution limits, storage compatibility, and schema references. | When backup capabilities or supported storage change. |
 | `topologies/<name>/topology.yaml` | Defines a deployment topology and its UI rendering. | When adding a topology or changing its UI. |
 | `topologies/<name>/types.go` | Go struct for topology-specific custom config. | When a topology needs custom config fields. |
 
