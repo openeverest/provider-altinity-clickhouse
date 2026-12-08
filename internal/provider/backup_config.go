@@ -78,9 +78,8 @@ func desiredBackupStorageConfig(c *controller.Context) (*backupStorageConfig, er
 		if location == "" {
 			return nil, fmt.Errorf("backup %q has no recorded storage path", source.Name)
 		}
-		hash := sha256.Sum256([]byte(string(restore.UID) + ":" + location))
 		return &backupStorageConfig{
-			SecretName: boundedBackupResourceName(c.Name()+"-restore-"+hex.EncodeToString(hash[:4]), 253),
+			SecretName: backupStorageSecretName(c.Name()),
 			Storage:    storage,
 			StorageRef: storage.Name,
 			Path:       location,
@@ -248,6 +247,35 @@ func renderBackupStorageConfig(c *controller.Context, desired *backupStorageConf
 		config.S3["disable_cert_verification"] = true
 	}
 	return yaml.Marshal(config)
+}
+
+func backupStorageConfigApplied(c *controller.Context, desired *backupStorageConfig) (bool, error) {
+	secret := &corev1.Secret{}
+	name := c.Name() + "-" + common.CHIClusterName + "-backup-config"
+	if found, err := getOptional(c, secret, name); err != nil {
+		return false, err
+	} else if !found {
+		return false, nil
+	}
+	var config struct {
+		S3 struct {
+			Endpoint  string `json:"endpoint"`
+			Bucket    string `json:"bucket"`
+			Path      string `json:"path"`
+			AccessKey string `json:"access_key"`
+		} `json:"s3"`
+	}
+	if err := yaml.Unmarshal(secret.Data[backupConfigKey], &config); err != nil {
+		return false, fmt.Errorf("decode generated backup storage Secret %q: %w", name, err)
+	}
+	params, credentials, err := c.BackupStorageS3(desired.Storage)
+	if err != nil {
+		return false, err
+	}
+	return config.S3.Endpoint == params.EndpointURL &&
+		config.S3.Bucket == desired.Storage.Spec.Location.ObjectStore.Bucket &&
+		config.S3.Path == path.Join(desired.Path, "{cluster}", "{shard}") &&
+		config.S3.AccessKey == credentials.AccessKeyID, nil
 }
 
 func ensureBackupOperatorCredentials(c *controller.Context) error {

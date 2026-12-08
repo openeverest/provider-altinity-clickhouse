@@ -185,6 +185,15 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 			State: backupv1alpha1.RestoreStatePending, Message: "Waiting for the ClickHouse backup sidecars to use the source path",
 		}, nil
 	}
+	applied, err := backupStorageConfigApplied(c, desired)
+	if err != nil {
+		return controller.RestoreExecutionStatus{}, err
+	}
+	if !applied {
+		return controller.RestoreExecutionStatus{
+			State: backupv1alpha1.RestoreStatePending, Message: "Waiting for the ClickHouse backup sidecars to load the source path",
+		}, nil
+	}
 
 	backupName := source.Name
 	if source.Spec.ScheduleName == "" {

@@ -163,6 +163,14 @@ func TestCrossInstanceRestoreTemporarilyUsesSourcePath(t *testing.T) {
 	require.NoError(t, err)
 	chi.Status = &chiv1.Status{Status: chiv1.StatusCompleted}
 	require.NoError(t, c.Client().Create(c.Context(), chi))
+	generatedConfig, err := renderBackupStorageConfig(c, desired)
+	require.NoError(t, err)
+	require.NoError(t, c.Client().Create(c.Context(), &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: instance.Name + "-" + common.CHIClusterName + "-backup-config", Namespace: instance.Namespace,
+		},
+		Data: map[string][]byte{backupConfigKey: generatedConfig},
+	}))
 	status, err := New().SyncRestore(c, restore)
 	require.NoError(t, err)
 	assert.Equal(t, backupv1alpha1.RestoreStatePending, status.State)
