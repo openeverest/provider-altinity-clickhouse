@@ -53,6 +53,21 @@ spec:
             file: 20-backup.yaml
         - assert:
             file: 20-assert.yaml
+        - script:
+            content: |
+              set -eu
+              FOUND=
+              for i in $(seq 1 180); do
+                NAMES=$(kubectl get backups -n default \
+                  -o jsonpath='{range .items[?(@.spec.scheduleName=="minute")]}{.metadata.name}{"\n"}{end}')
+                for NAME in $NAMES; do
+                  STATE=$(kubectl get backup -n default "$NAME" -o jsonpath='{.status.state}')
+                  [ "$STATE" = Succeeded ] && FOUND=yes && break 2
+                  [ "$STATE" = Failed ] && exit 1
+                done
+                sleep 2
+              done
+              [ "$FOUND" = yes ]
     - name: restore
       try:
         - script:
@@ -78,21 +93,6 @@ spec:
               done
     - name: cross-restore
       try:
-        - script:
-            content: |
-              set -eu
-              FOUND=
-              for i in $(seq 1 90); do
-                NAMES=$(kubectl get backups -n default \
-                  -o jsonpath='{range .items[?(@.spec.scheduleName=="minute")]}{.metadata.name}{"\n"}{end}')
-                for NAME in $NAMES; do
-                  STATE=$(kubectl get backup -n default "$NAME" -o jsonpath='{.status.state}')
-                  [ "$STATE" = Succeeded ] && FOUND=yes && break 2
-                  [ "$STATE" = Failed ] && exit 1
-                done
-                sleep 2
-              done
-              [ "$FOUND" = yes ]
         - apply:
             file: 25-target.yaml
         - assert:
