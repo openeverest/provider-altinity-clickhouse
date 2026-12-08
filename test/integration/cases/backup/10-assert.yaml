@@ -13,7 +13,7 @@ metadata:
   namespace: default
 spec:
   backup:
-    enabled: "yes"
+    enabled: "True"
   templates:
     podTemplates:
       - spec:
