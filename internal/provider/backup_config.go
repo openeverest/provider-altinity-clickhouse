@@ -123,7 +123,10 @@ func activeBackupRestore(c *controller.Context) (*backupv1alpha1.Restore, *backu
 	})
 	for i := range restores {
 		restore := &restores[i]
-		if !restore.DeletionTimestamp.IsZero() || restore.Status.State == backupv1alpha1.RestoreStateSucceeded {
+		if !restore.DeletionTimestamp.IsZero() || restore.Status.State == backupv1alpha1.RestoreStateSucceeded ||
+			((restore.Status.State == backupv1alpha1.RestoreStateFailed ||
+				restore.Status.State == backupv1alpha1.RestoreStateError) &&
+				restore.Status.OperatorRestoreRef == nil) {
 			continue
 		}
 		ref := restore.Spec.DataSource.Backup
@@ -132,9 +135,12 @@ func activeBackupRestore(c *controller.Context) (*backupv1alpha1.Restore, *backu
 		}
 		source := &backupv1alpha1.Backup{}
 		if err := c.Get(source, ref.BackupRef.Name); err != nil {
+			if controller.IsNotFound(err) {
+				continue
+			}
 			return nil, nil, fmt.Errorf("get source Backup %q for Restore %q: %w", ref.BackupRef.Name, restore.Name, err)
 		}
-		if source.Status.State != backupv1alpha1.BackupStateSucceeded {
+		if source.Spec.Origin.External == nil && source.Status.Path == "" {
 			continue
 		}
 		return restore, source, nil

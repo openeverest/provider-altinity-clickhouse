@@ -184,10 +184,11 @@ func rolloutStateName(instanceName string) string {
 // whenever inputsHash changes what it fingerprints, so records of the earlier
 // format are recognised (and their changes held) instead of every Instance
 // looking edited after a provider upgrade. v1 was <cr>.inputs (fingerprinting
-// the runtime-prepared Instance), v2 <cr>.instance (without credentials).
+// the runtime-prepared Instance), v2 <cr>.instance (without credentials),
+// v3 omitted backup configuration and active restores.
 const (
 	specSuffix   = ".spec"
-	inputsSuffix = ".inputs-v3"
+	inputsSuffix = ".inputs-v4"
 	// targetKey records the approval token of the change last applied. A
 	// change applied in steps (see keeperWiring) shares one token, derived
 	// from where the steps lead, so its later steps go on without asking
@@ -196,8 +197,10 @@ const (
 )
 
 // inputsHash fingerprints the stored Instance fields the CRs are rendered
-// from. Maintenance approvals, backups and the deletion policy are left out:
-// changing them is not a change to the cluster.
+// from. Maintenance approval and deletion policy are left out. Backup
+// configuration and active restores are user input because enabling a sidecar
+// or temporarily moving a restore target to the source storage changes the CHI
+// and must not wait for an unrelated maintenance approval.
 func inputsHash(c *controller.Context) (string, error) {
 	stored := &corev1alpha1.Instance{}
 	if err := c.Get(stored, c.Name()); err != nil {
@@ -213,13 +216,23 @@ func inputsHash(c *controller.Context) (string, error) {
 	} else if found {
 		credentials = userCredentialsRevision(secret)
 	}
+	activeRestore, _, err := activeBackupRestore(c)
+	if err != nil {
+		return "", err
+	}
+	var restoreInput string
+	if activeRestore != nil {
+		restoreInput = string(activeRestore.UID) + ":" + activeRestore.Name
+	}
 	return hashJSON(struct {
-		Version     string `json:"version,omitempty"`
-		Topology    any    `json:"topology,omitempty"`
-		Parameters  any    `json:"parameters,omitempty"`
-		Components  any    `json:"components,omitempty"`
-		Credentials string `json:"credentials,omitempty"`
-	}{spec.Version, spec.Topology, spec.Parameters, spec.Components, credentials})
+		Version       string                           `json:"version,omitempty"`
+		Topology      any                              `json:"topology,omitempty"`
+		Parameters    any                              `json:"parameters,omitempty"`
+		Components    any                              `json:"components,omitempty"`
+		Backup        *corev1alpha1.InstanceBackupSpec `json:"backup,omitempty"`
+		ActiveRestore string                           `json:"activeRestore,omitempty"`
+		Credentials   string                           `json:"credentials,omitempty"`
+	}{spec.Version, spec.Topology, spec.Parameters, spec.Components, spec.Backup, restoreInput, credentials})
 }
 
 // specHash fingerprints a rendered object's spec.

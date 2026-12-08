@@ -31,6 +31,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
+	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 )
@@ -118,6 +120,33 @@ func TestRolloutAppliesNewCluster(t *testing.T) {
 	require.NotNil(t, rolloutState(t, c))
 }
 
+func TestRolloutInputsChangeForActiveRestore(t *testing.T) {
+	instance, credentials := backupTestInstance()
+	source := backupTestBackup("source", "source")
+	source.Status.State = backupv1alpha1.BackupStateSucceeded
+	source.Status.Path = "backups/source"
+	restore := &backupv1alpha1.Restore{
+		ObjectMeta: metav1.ObjectMeta{Name: "restore", Namespace: instance.Namespace},
+		Spec: backupv1alpha1.RestoreSpec{
+			InstanceRef: commonv1alpha1.ObjectRef{Name: instance.Name},
+			DataSource: backupv1alpha1.DataSource{
+				Type: backupv1alpha1.DataSourceTypeBackup,
+				Backup: &backupv1alpha1.DataSourceBackup{
+					BackupRef: commonv1alpha1.ObjectRef{Name: source.Name},
+				},
+			},
+		},
+	}
+	withoutRestore := newTestContext(t, instance, credentials, source)
+	withRestore := newTestContext(t, instance, credentials, source, restore)
+
+	before, err := inputsHash(withoutRestore)
+	require.NoError(t, err)
+	after, err := inputsHash(withRestore)
+	require.NoError(t, err)
+	assert.NotEqual(t, before, after)
+}
+
 func TestRolloutBaselinesClusterWithoutRecord(t *testing.T) {
 	// Last applied by a provider predating the gate: applied and recorded.
 	applied, c := syncStandalone(t, newTestInstance("db", "ns", ""), completedCHI())
@@ -127,7 +156,7 @@ func TestRolloutBaselinesClusterWithoutRecord(t *testing.T) {
 	state := rolloutState(t, c)
 	require.NotNil(t, state)
 	assert.NotEmpty(t, state.Data["chi.spec"])
-	assert.NotEmpty(t, state.Data["chi.inputs-v3"])
+	assert.NotEmpty(t, state.Data["chi.inputs-v4"])
 }
 
 func TestRolloutAppliesUnchangedRendering(t *testing.T) {
@@ -346,7 +375,7 @@ func TestRolloutHoldsChangeOnLegacyRecord(t *testing.T) {
 	applied, c = syncStandalone(t, instance, completedCHI(), legacy)
 	assert.Len(t, applied, 1)
 	state := rolloutState(t, c)
-	assert.NotEmpty(t, state.Data["chi.inputs-v3"])
+	assert.NotEmpty(t, state.Data["chi.inputs-v4"])
 }
 
 // A record of the previous format (<cr>.instance, before credentials were
