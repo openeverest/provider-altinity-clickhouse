@@ -157,7 +157,8 @@ func TestCrossInstanceRestoreTemporarilyUsesSourcePath(t *testing.T) {
 
 	schedule := &chiv1.ClickHouseBackupSchedule{}
 	require.NoError(t, c.Get(schedule, backupScheduleResourceName(instance.Name, "daily")))
-	assert.True(t, schedule.Spec.Suspend.IsTrue(), "schedules must pause while a restore uses another path")
+	assert.False(t, schedule.Spec.Suspend.IsTrue(),
+		"the Altinity ClickHouseRestore coordinates schedules; the provider must not suspend them independently")
 
 	chi, err := buildCHI(c, layout(c))
 	require.NoError(t, err)

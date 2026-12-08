@@ -8,6 +8,13 @@ spec:
     name: altinity-clickhouse
   topology:
     type: replicated
+  backup:
+    enabled: true
+    classRef:
+      name: clickhouse-backup
+    storages:
+      - storageRef:
+          name: clickhouse-backup-s3
   components:
     engine:
       type: clickhouse

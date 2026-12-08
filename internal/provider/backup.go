@@ -288,11 +288,6 @@ func syncBackupSchedules(c *controller.Context) error {
 	if !resolved.Apply() {
 		return nil
 	}
-	activeRestore, _, err := activeBackupRestore(c)
-	if err != nil {
-		return err
-	}
-
 	desired := make(map[string]bool)
 	for i := range resolved.Entry.Schedules {
 		oeSchedule := &resolved.Entry.Schedules[i]
@@ -324,7 +319,7 @@ func syncBackupSchedules(c *controller.Context) error {
 				ClickHouseInstallation:     c.Name(),
 				Time:                       scheduleTime,
 				TimeZone:                   "UTC",
-				Suspend:                    chtypes.NewStringBool(!oeSchedule.Enabled || activeRestore != nil),
+				Suspend:                    chtypes.NewStringBool(!oeSchedule.Enabled),
 				SuccessfulRunsHistoryLimit: ptrInt32(backupScheduleHistoryLimit),
 				FailedRunsHistoryLimit:     ptrInt32(backupScheduleHistoryLimit),
 				BackupNamePrefix:           scheduleBackupPrefix(c.Namespace(), c.Name(), oeSchedule.Name),
