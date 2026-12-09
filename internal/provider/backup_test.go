@@ -52,6 +52,7 @@ func TestNativeBackupConfigAndSchedule(t *testing.T) {
 	chi.Status = &chiv1.Status{Status: chiv1.StatusCompleted}
 	require.NoError(t, c.Client().Create(c.Context(), chi))
 	require.NoError(t, syncBackupSchedules(c))
+	require.NoError(t, syncBackupSchedules(c))
 
 	secret := &corev1.Secret{}
 	require.NoError(t, c.Get(secret, backupStorageSecretName(instance.Name)))
@@ -70,6 +71,7 @@ func TestNativeBackupConfigAndSchedule(t *testing.T) {
 	assert.Equal(t, "02:00", schedule.Spec.Time)
 	assert.Equal(t, int32(7), schedule.Spec.Schedules[0].Keep)
 	assert.False(t, schedule.Spec.Suspend.IsTrue())
+	assert.True(t, schedule.Spec.TaskID.HasValue())
 
 	assert.Equal(t, secret.Name, chi.Spec.Backup.GetStorageConfigSecretName())
 	require.Len(t, chi.Spec.Templates.PodTemplates, 1)

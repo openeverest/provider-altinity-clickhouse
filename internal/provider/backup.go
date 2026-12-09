@@ -321,6 +321,7 @@ func syncBackupSchedules(c *controller.Context) error {
 			Name: name, Namespace: c.Namespace(),
 		}}
 		if _, err := controllerutil.CreateOrUpdate(c.Context(), c.Client(), operatorSchedule, func() error {
+			existing := operatorSchedule.ResourceVersion != ""
 			operatorSchedule.Labels = mergeStringMap(operatorSchedule.Labels, map[string]string{
 				backupStorageLabel:  resolved.Name(),
 				backupScheduleLabel: oeSchedule.Name,
@@ -339,6 +340,10 @@ func syncBackupSchedules(c *controller.Context) error {
 				Schedules: []chiv1.BackupScheduleEntry{{
 					Period: period, Day: day, Keep: keep,
 				}},
+			}
+			if existing && !operatorSchedule.Spec.TaskID.HasValue() {
+				taskID := chtypes.Id("openeverest-" + boundedBackupResourceName(c.Name()+"-schedule-ready", 96))
+				operatorSchedule.Spec.TaskID = &taskID
 			}
 			return controllerutil.SetControllerReference(c.Instance(), operatorSchedule, c.Client().Scheme())
 		}); err != nil {
