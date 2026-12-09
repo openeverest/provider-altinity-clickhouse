@@ -16,6 +16,7 @@ package provider
 
 import (
 	"testing"
+	"time"
 
 	chiv1 "github.com/altinity/clickhouse-operator/pkg/apis/clickhouse.altinity.com/v1"
 	chconfig "github.com/altinity/clickhouse-operator/pkg/model/chi/config"
@@ -51,7 +52,11 @@ func TestNativeBackupConfigAndSchedule(t *testing.T) {
 	require.NoError(t, err)
 	chi.Status = &chiv1.Status{Status: chiv1.StatusCompleted}
 	require.NoError(t, c.Client().Create(c.Context(), chi))
-	require.NoError(t, syncBackupSchedules(c))
+	require.True(t, controller.IsWaitError(syncBackupSchedules(c)))
+	created := &chiv1.ClickHouseBackupSchedule{}
+	require.NoError(t, c.Get(created, backupScheduleResourceName(instance.Name, "daily")))
+	created.CreationTimestamp = metav1.NewTime(time.Now().Add(-backupScheduleNudgeDelay))
+	require.NoError(t, c.Client().Update(c.Context(), created))
 	require.NoError(t, syncBackupSchedules(c))
 
 	secret := &corev1.Secret{}
@@ -175,7 +180,7 @@ func TestCrossInstanceRestoreTemporarilyUsesSourcePath(t *testing.T) {
 	require.NoError(t, err)
 	chi.Status = &chiv1.Status{Status: chiv1.StatusCompleted}
 	require.NoError(t, c.Client().Create(c.Context(), chi))
-	require.NoError(t, syncBackupSchedules(c))
+	require.True(t, controller.IsWaitError(syncBackupSchedules(c)))
 	schedule := &chiv1.ClickHouseBackupSchedule{}
 	require.NoError(t, c.Get(schedule, backupScheduleResourceName(instance.Name, "daily")))
 	assert.False(t, schedule.Spec.Suspend.IsTrue(),

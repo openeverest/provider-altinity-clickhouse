@@ -53,7 +53,10 @@ import (
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
 
-const backupScheduleHistoryLimit int32 = 100
+const (
+	backupScheduleHistoryLimit int32 = 100
+	backupScheduleNudgeDelay         = 15 * time.Second
+)
 
 var (
 	_ controller.BackupProvider = (*Provider)(nil)
@@ -299,6 +302,7 @@ func syncBackupSchedules(c *controller.Context) error {
 		return nil
 	}
 	desired := make(map[string]bool)
+	var pendingNudge bool
 	for i := range resolved.Entry.Schedules {
 		oeSchedule := &resolved.Entry.Schedules[i]
 		name := backupScheduleResourceName(c.Name(), oeSchedule.Name)
@@ -341,7 +345,9 @@ func syncBackupSchedules(c *controller.Context) error {
 					Period: period, Day: day, Keep: keep,
 				}},
 			}
-			if existing && !operatorSchedule.Spec.TaskID.HasValue() {
+			if existing && !operatorSchedule.Spec.TaskID.HasValue() &&
+				!operatorSchedule.CreationTimestamp.IsZero() &&
+				time.Since(operatorSchedule.CreationTimestamp.Time) >= backupScheduleNudgeDelay {
 				taskID := chtypes.Id("openeverest-" + boundedBackupResourceName(c.Name()+"-schedule-ready", 96))
 				operatorSchedule.Spec.TaskID = &taskID
 			}
@@ -349,11 +355,19 @@ func syncBackupSchedules(c *controller.Context) error {
 		}); err != nil {
 			return fmt.Errorf("create or update ClickHouseBackupSchedule %q: %w", name, err)
 		}
+		pendingNudge = pendingNudge || !operatorSchedule.Spec.TaskID.HasValue()
 		if err := mirrorScheduledRuns(c, operatorSchedule, resolved.Name(), oeSchedule.Name); err != nil {
 			return err
 		}
 	}
-	return removeStaleBackupSchedules(c, desired)
+	if err := removeStaleBackupSchedules(c, desired); err != nil {
+		return err
+	}
+	if pendingNudge {
+		return controller.WaitForDuration("waiting to nudge new backup schedules after their initial reconcile",
+			backupScheduleNudgeDelay)
+	}
+	return nil
 }
 
 func removeStaleBackupSchedules(c *controller.Context, desired map[string]bool) error {
