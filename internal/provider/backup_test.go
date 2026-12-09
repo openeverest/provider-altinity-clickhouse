@@ -62,6 +62,30 @@ func TestNativeBackupConfig(t *testing.T) {
 	assert.Equal(t, "altinity/clickhouse-backup:2.8.3", chi.Spec.Templates.PodTemplates[0].Spec.Containers[1].Image)
 }
 
+func TestBackupStorageSecretCleanupIsInstanceScoped(t *testing.T) {
+	instance, credentials := backupTestInstance()
+	instance.UID = types.UID("source-uid")
+	storage, storageSecret := backupTestStorage()
+	controllerFlag := true
+	other := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "target-backup-storage", Namespace: instance.Namespace,
+			Labels: map[string]string{
+				backupConfigLabel:        "true",
+				controller.ProviderLabel: common.ProviderName,
+			},
+			OwnerReferences: []metav1.OwnerReference{{
+				APIVersion: corev1alpha1.GroupVersion.String(), Kind: "Instance",
+				Name: "target", UID: types.UID("target-uid"), Controller: &controllerFlag,
+			}},
+		},
+	}
+	c := newTestContext(t, instance, credentials, backupAccepted(storage), storageSecret, other)
+
+	require.NoError(t, ensureBackupStorageSecret(c))
+	assert.NoError(t, c.Get(&corev1.Secret{}, other.Name))
+}
+
 func TestBackupOperatorCredentialsPopulateGeneratedSecret(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	storage, storageSecret := backupTestStorage()

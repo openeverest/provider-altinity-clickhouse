@@ -170,6 +170,7 @@ func ensureBackupStorageSecret(c *controller.Context) error {
 		secret := &secrets.Items[i]
 		if secret.Labels[backupConfigLabel] != "true" ||
 			secret.Labels[controller.ProviderLabel] != common.ProviderName ||
+			!metav1.IsControlledBy(secret, c.Instance()) ||
 			secret.Name == keep || secret.Name == currentSecret {
 			continue
 		}
