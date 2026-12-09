@@ -81,7 +81,6 @@ func New() *Provider {
 			WatchConfigs: []controller.WatchConfig{
 				controller.WatchOwned(&chiv1.ClickHouseInstallation{}),
 				controller.WatchOwned(&chkv1.ClickHouseKeeperInstallation{}),
-				controller.WatchOwned(&chiv1.ClickHouseBackupSchedule{}),
 				// The credentials Secret, so editing a password rotates it. Only
 				// this provider's Secrets: other providers' Instances own Secrets
 				// too, and the runtime would reconcile those Instances here.
@@ -144,10 +143,6 @@ func (p *Provider) Sync(c *controller.Context) error {
 	if err := ensureBackupOperatorCredentials(c); err != nil {
 		return err
 	}
-	if err := syncBackupSchedules(c); err != nil {
-		return err
-	}
-
 	var syncErr error
 	switch topology {
 	case common.TopologyReplicated:

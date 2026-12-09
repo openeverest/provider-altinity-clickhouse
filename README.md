@@ -81,7 +81,7 @@ Stateful workloads additionally report:
 | Persistent storage | ✅ | `spec.components.engine.storage`; volumes are retained on deletion by default, see [Data retention](#data-retention) |
 | Storage expansion | ✅ | when the StorageClass allows volume expansion; growing volumes on one that does not is rejected |
 | Backups (on demand) | ✅ | full backups to one S3-compatible `BackupStorage`; managed by Altinity's backup CR |
-| Backups (scheduled) | ✅ | fixed minute/hour/six-hour/day/week/month periods with count retention |
+| Backups (scheduled) | ❌ | blocked by the Altinity 0.28 cluster-wide backup cache; tracked in #114 |
 | Point-in-time recovery | ❌ | planned |
 | Restore | ✅ | restore a full backup into the same or another Instance |
 
@@ -519,22 +519,13 @@ spec:
     storages:
       - storageRef:
           name: application-backups
-        schedules:
-          - name: nightly
-            enabled: true
-            cron: "0 2 * * *"
-            retention:
-              type: count
-              count: 7
 ```
 
-The provider translates fixed five-field cron expressions into Altinity's
-minute, hourly, six-hourly, daily, weekly and monthly schedule primitives.
-Ranges and lists, time-based retention and point-in-time recovery are not
-supported. A schedule with no retention keeps its backups (the operator
-receives an effectively unbounded count), while scheduled `Backup` CRs are
-mirrored into OpenEverest with `deletionPolicy: Retain` so schedule retention
-remains authoritative.
+Recurring schedules are not advertised yet: Altinity 0.28's separate backup
+manager cannot use its cluster-wide namespace cache, so a
+`ClickHouseBackupSchedule` created outside the operator's own namespace cannot
+reconcile. This remains tracked in #114. Time-based retention and
+point-in-time recovery are also not supported.
 
 On-demand backups set `deletionPolicy: Delete` by default. The provider
 deletes their remote data before removing the operator `ClickHouseBackup`;

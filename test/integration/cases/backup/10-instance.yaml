@@ -15,13 +15,6 @@ spec:
     storages:
       - storageRef:
           name: clickhouse-backup-s3
-        schedules:
-          - name: minute
-            enabled: true
-            cron: "* * * * *"
-            retention:
-              type: count
-              count: 1
   components:
     engine:
       type: clickhouse

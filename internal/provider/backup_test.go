@@ -16,7 +16,6 @@ package provider
 
 import (
 	"testing"
-	"time"
 
 	chiv1 "github.com/altinity/clickhouse-operator/pkg/apis/clickhouse.altinity.com/v1"
 	chconfig "github.com/altinity/clickhouse-operator/pkg/model/chi/config"
@@ -35,29 +34,15 @@ import (
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
 
-func TestNativeBackupConfigAndSchedule(t *testing.T) {
+func TestNativeBackupConfig(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	instance.UID = types.UID("instance-uid")
-	instance.Spec.Backup.Storages[0].Schedules = []corev1alpha1.InstanceBackupSchedule{{
-		Name: "daily", Enabled: true, Cron: "0 2 * * *",
-		Retention: &corev1alpha1.BackupScheduleRetention{
-			Type: corev1alpha1.BackupScheduleRetentionTypeCount, Count: ptrInt32(7),
-		},
-	}}
 	storage, storageSecret := backupTestStorage()
 	c := newTestContext(t, instance, credentials, backupAccepted(storage), storageSecret)
 
 	require.NoError(t, ensureBackupStorageSecret(c))
 	chi, err := buildCHI(c, layout(c))
 	require.NoError(t, err)
-	chi.Status = &chiv1.Status{Status: chiv1.StatusCompleted}
-	require.NoError(t, c.Client().Create(c.Context(), chi))
-	require.True(t, controller.IsWaitError(syncBackupSchedules(c)))
-	created := &chiv1.ClickHouseBackupSchedule{}
-	require.NoError(t, c.Get(created, backupScheduleResourceName(instance.Name, "daily")))
-	created.CreationTimestamp = metav1.NewTime(time.Now().Add(-backupScheduleNudgeDelay))
-	require.NoError(t, c.Client().Update(c.Context(), created))
-	require.NoError(t, syncBackupSchedules(c))
 
 	secret := &corev1.Secret{}
 	require.NoError(t, c.Get(secret, backupStorageSecretName(instance.Name)))
@@ -70,32 +55,11 @@ func TestNativeBackupConfigAndSchedule(t *testing.T) {
 	assert.Contains(t, config, "access_key: access")
 	assert.Contains(t, config, "secret_key: secret")
 
-	schedule := &chiv1.ClickHouseBackupSchedule{}
-	require.NoError(t, c.Get(schedule, backupScheduleResourceName(instance.Name, "daily")))
-	assert.Equal(t, chiv1.BackupPeriodDaily, schedule.Spec.Schedules[0].Period)
-	assert.Equal(t, "02:00", schedule.Spec.Time)
-	assert.Equal(t, int32(7), schedule.Spec.Schedules[0].Keep)
-	assert.False(t, schedule.Spec.Suspend.IsTrue())
-	assert.True(t, schedule.Spec.TaskID.HasValue())
-
 	assert.Equal(t, secret.Name, chi.Spec.Backup.GetStorageConfigSecretName())
 	require.Len(t, chi.Spec.Templates.PodTemplates, 1)
 	require.Len(t, chi.Spec.Templates.PodTemplates[0].Spec.Containers, 2)
 	assert.Equal(t, common.ContainerBackup, chi.Spec.Templates.PodTemplates[0].Spec.Containers[1].Name)
 	assert.Equal(t, "altinity/clickhouse-backup:2.8.3", chi.Spec.Templates.PodTemplates[0].Spec.Containers[1].Image)
-}
-
-func TestBackupScheduleWaitsForCompletedCHI(t *testing.T) {
-	instance, credentials := backupTestInstance()
-	instance.Spec.Backup.Storages[0].Schedules = []corev1alpha1.InstanceBackupSchedule{{
-		Name: "minute", Enabled: true, Cron: "* * * * *",
-	}}
-	storage, storageSecret := backupTestStorage()
-	c := newTestContext(t, instance, credentials, backupAccepted(storage), storageSecret)
-
-	require.NoError(t, syncBackupSchedules(c))
-	assert.Error(t, c.Get(&chiv1.ClickHouseBackupSchedule{},
-		backupScheduleResourceName(instance.Name, "minute")))
 }
 
 func TestBackupOperatorCredentialsPopulateGeneratedSecret(t *testing.T) {
@@ -139,12 +103,6 @@ func TestSyncBackupUsesNativeClickHouseBackup(t *testing.T) {
 
 func TestCrossInstanceRestoreTemporarilyUsesSourcePath(t *testing.T) {
 	instance, credentials := backupTestInstance()
-	instance.Spec.Backup.Storages[0].Schedules = []corev1alpha1.InstanceBackupSchedule{{
-		Name: "daily", Enabled: true, Cron: "0 2 * * *",
-		Retention: &corev1alpha1.BackupScheduleRetention{
-			Type: corev1alpha1.BackupScheduleRetentionTypeCount, Count: ptrInt32(7),
-		},
-	}}
 	source := backupTestBackup("source-backup", "source")
 	source.Status.Path = "team/backups/ns/source/source-uid/s3"
 	source.Status.State = backupv1alpha1.BackupStateSucceeded
@@ -180,11 +138,6 @@ func TestCrossInstanceRestoreTemporarilyUsesSourcePath(t *testing.T) {
 	require.NoError(t, err)
 	chi.Status = &chiv1.Status{Status: chiv1.StatusCompleted}
 	require.NoError(t, c.Client().Create(c.Context(), chi))
-	require.True(t, controller.IsWaitError(syncBackupSchedules(c)))
-	schedule := &chiv1.ClickHouseBackupSchedule{}
-	require.NoError(t, c.Get(schedule, backupScheduleResourceName(instance.Name, "daily")))
-	assert.False(t, schedule.Spec.Suspend.IsTrue(),
-		"the Altinity ClickHouseRestore coordinates schedules; the provider must not suspend them independently")
 	generatedConfig, err := renderBackupStorageConfig(c, desired)
 	require.NoError(t, err)
 	require.NoError(t, c.Client().Create(c.Context(), &corev1.Secret{
@@ -240,86 +193,6 @@ func TestRestoreEnablesSidecarOnInstanceWithoutBackupConfiguration(t *testing.T)
 	require.NotNil(t, chi.Spec.Backup)
 	assert.Equal(t, desired.SecretName, chi.Spec.Backup.GetStorageConfigSecretName())
 	require.Len(t, chi.Spec.Templates.PodTemplates[0].Spec.Containers, 2)
-}
-
-func TestTranslateBackupSchedule(t *testing.T) {
-	for _, test := range []struct {
-		cron   string
-		period chiv1.BackupPeriod
-		time   string
-		day    *int32
-	}{
-		{cron: "* * * * *", period: chiv1.BackupPeriodMinute},
-		{cron: "15 * * * *", period: chiv1.BackupPeriodHour, time: "00:15"},
-		{cron: "30 */6 * * *", period: chiv1.BackupPeriod6Hours, time: "00:30"},
-		{cron: "15 3 * * *", period: chiv1.BackupPeriodDaily, time: "03:15"},
-		{cron: "15 3 * * 1", period: chiv1.BackupPeriodWeekly, time: "03:15", day: ptrInt32(1)},
-		{cron: "15 3 10 * *", period: chiv1.BackupPeriodMonthly, time: "03:15", day: ptrInt32(10)},
-	} {
-		period, scheduleTime, day, err := translateBackupSchedule(test.cron)
-		require.NoError(t, err, test.cron)
-		assert.Equal(t, test.period, period, test.cron)
-		assert.Equal(t, test.time, scheduleTime, test.cron)
-		assert.Equal(t, test.day, day, test.cron)
-	}
-
-	_, _, _, err := translateBackupSchedule("0 0,12 * * *")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "one value")
-}
-
-func TestMirrorScheduledRun(t *testing.T) {
-	instance, credentials := backupTestInstance()
-	storage, storageSecret := backupTestStorage()
-	c := newTestContext(t, instance, credentials, backupAccepted(storage), storageSecret)
-	schedule := &chiv1.ClickHouseBackupSchedule{
-		ObjectMeta: metav1.ObjectMeta{Name: "db-daily", Namespace: instance.Namespace},
-		Status: chiv1.ClickHouseBackupScheduleStatus{
-			Active: []chiv1.ScheduledRun{{
-				BackupName: "ns-db-daily-20261208T020000",
-				OperationClusterStatus: chiv1.OperationClusterStatus{
-					Phase: chiv1.OperationPhaseRunning,
-				},
-			}},
-		},
-	}
-
-	require.NoError(t, mirrorScheduledRuns(c, schedule, "s3", "daily"))
-	mirrored := &backupv1alpha1.Backup{}
-	require.NoError(t, c.Get(mirrored, schedule.Status.Active[0].BackupName))
-	assert.Equal(t, "daily", mirrored.Spec.ScheduleName)
-	assert.Equal(t, "db", mirrored.Spec.Origin.InstanceRef.Name)
-	assert.Equal(t, backupv1alpha1.BackupDeletionPolicyRetain, mirrored.Spec.DeletionPolicy)
-}
-
-func TestDeletedScheduledBackupIsNotMirroredAgain(t *testing.T) {
-	instance, credentials := backupTestInstance()
-	storage, storageSecret := backupTestStorage()
-	backup := backupTestBackup("ns-db-daily-20261208T020000", instance.Name)
-	backup.Spec.ScheduleName = "daily"
-	backup.Spec.DeletionPolicy = backupv1alpha1.BackupDeletionPolicyRetain
-	schedule := &chiv1.ClickHouseBackupSchedule{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: backupScheduleResourceName(instance.Name, "daily"), Namespace: instance.Namespace,
-		},
-		Status: chiv1.ClickHouseBackupScheduleStatus{
-			RecentRuns: []chiv1.ScheduledRun{{
-				BackupName: backup.Name,
-			}},
-		},
-	}
-	c := newTestContext(t, instance, credentials, backup, schedule, backupAccepted(storage), storageSecret)
-
-	done, err := New().CleanupBackup(c, backup)
-	require.NoError(t, err)
-	assert.True(t, done)
-	current := &chiv1.ClickHouseBackupSchedule{}
-	require.NoError(t, c.Get(current, schedule.Name))
-	assert.True(t, deletedScheduleBackups(current)[backup.Name])
-
-	require.NoError(t, c.Client().Delete(c.Context(), backup))
-	require.NoError(t, mirrorScheduledRuns(c, current, "s3", "daily"))
-	assert.Error(t, c.Get(&backupv1alpha1.Backup{}, backup.Name))
 }
 
 func TestCleanupBackupDeletesRemoteDataBeforeOperatorResource(t *testing.T) {

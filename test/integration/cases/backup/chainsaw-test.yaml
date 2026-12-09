@@ -3,7 +3,7 @@ kind: Test
 metadata:
   name: backup
 spec:
-  description: Operator-native on-demand, scheduled backup, and restore of ClickHouse.
+  description: Operator-native on-demand backup and restore of ClickHouse.
   catch:
     - script:
         content: kubectl get instance,backup,restore,chi,chb,chbs,chr,chk,backupstorage -n default -o yaml || true
@@ -55,21 +55,6 @@ spec:
             file: 20-backup.yaml
         - assert:
             file: 20-assert.yaml
-        - script:
-            content: |
-              set -eu
-              FOUND=
-              for i in $(seq 1 180); do
-                NAMES=$(kubectl get backups -n default \
-                  -o jsonpath='{range .items[?(@.spec.scheduleName=="minute")]}{.metadata.name}{"\n"}{end}')
-                for NAME in $NAMES; do
-                  STATE=$(kubectl get backup -n default "$NAME" -o jsonpath='{.status.state}')
-                  [ "$STATE" = Succeeded ] && FOUND=yes && break 2
-                  [ "$STATE" = Failed ] && exit 1
-                done
-                sleep 2
-              done
-              [ "$FOUND" = yes ]
     - name: restore
       try:
         - script:
@@ -112,22 +97,10 @@ spec:
                 [ "$(kubectl exec -n default "$POD" -c clickhouse -- clickhouse-client --user admin --password "$PW" -q \
                   "SELECT groupArray(id) FROM default.backup_test")" = "[42]" ]
               done
-    - name: scheduled
+    - name: cleanup
       try:
-        - script:
-            content: |
-              set -eu
-              for i in $(seq 1 90); do
-                NAMES=$(kubectl get backups -n default \
-                  -o jsonpath='{range .items[?(@.spec.scheduleName=="minute")]}{.metadata.name}{"\n"}{end}')
-                for NAME in $NAMES; do
-                  STATE=$(kubectl get backup -n default "$NAME" -o jsonpath='{.status.state}')
-                  [ "$STATE" = Succeeded ] && exit 0
-                  [ "$STATE" = Failed ] && exit 1
-                done
-                sleep 2
-              done
-              exit 1
+        - command:
+            entrypoint: "true"
       finally:
         - command:
             entrypoint: kubectl

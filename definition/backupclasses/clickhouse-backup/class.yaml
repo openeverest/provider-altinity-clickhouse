@@ -1,7 +1,7 @@
 displayName: "clickhouse-backup"
 description: |
   ClickHouse backups and restores managed by the Altinity operator.
-  Supports on-demand full backups and recurring schedules with retention.
+  Supports on-demand full backups and restores.
 backupStorageClasses:
   - name: s3
     authModes:
@@ -14,7 +14,7 @@ providerManaged:
   limits:
     maxStorages: 1
     maxPITREnabledStorages: 0
-    maxSchedulesPerStorage: 10
+    maxSchedulesPerStorage: 0
 
 parametersSchema:
   openAPIV3Schema: ClickHouseBackupParameters

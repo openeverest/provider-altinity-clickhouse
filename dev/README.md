@@ -104,16 +104,15 @@ The integration workflow does the same while `OPENEVEREST_CHARTS_REF` is set.
 ## Backup and restore testing
 
 The `backup` integration case installs an S3 mock itself and exercises the
-bundled operator's `ClickHouseBackup`, `ClickHouseBackupSchedule`, and
-`ClickHouseRestore` resources through OpenEverest:
+bundled operator's `ClickHouseBackup` and `ClickHouseRestore` resources through
+OpenEverest:
 
 ```bash
 make test-integration INTEGRATION_CASES=test/integration/cases/backup
 ```
 
-It verifies on-demand backup/restore, scheduled-run mirroring, and a replicated
-table after restore. The provider's dev chart does not install persistent S3
-infrastructure.
+It verifies on-demand backup/restore and a replicated table after restore. The
+provider's dev chart does not install persistent S3 infrastructure.
 
 ## Developing the core and the provider together
 

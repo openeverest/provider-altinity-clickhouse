@@ -130,7 +130,6 @@
     - clickhouse.altinity.com
   resources:
     - clickhousebackups
-    - clickhousebackupschedules
     - clickhouseinstallations
     - clickhouserestores
   verbs:
@@ -145,7 +144,6 @@
     - clickhouse.altinity.com
   resources:
     - clickhousebackups/finalizers
-    - clickhousebackupschedules/finalizers
     - clickhouseinstallations/finalizers
     - clickhouserestores/finalizers
   verbs:
@@ -154,7 +152,6 @@
     - clickhouse.altinity.com
   resources:
     - clickhousebackups/status
-    - clickhousebackupschedules/status
     - clickhouseinstallations/status
     - clickhouserestores/status
   verbs:

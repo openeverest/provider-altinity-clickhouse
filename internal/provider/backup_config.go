@@ -45,8 +45,6 @@ const (
 	backupConfigKey       = "config.yml"
 	backupConfigLabel     = "backup.openeverest.io/config"
 	backupStorageLabel    = "backup.openeverest.io/storage"
-	backupScheduleLabel   = "backup.openeverest.io/schedule"
-	backupDeletedMirrors  = "backup.openeverest.io/deleted-schedule-runs"
 	backupPodTemplateName = "default"
 )
 

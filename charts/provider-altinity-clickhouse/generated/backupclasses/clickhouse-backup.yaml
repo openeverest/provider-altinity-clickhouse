@@ -51,7 +51,7 @@ spec:
         insecureSkipVerify: Supported
   description: |
     ClickHouse backups and restores managed by the Altinity operator.
-    Supports on-demand full backups and recurring schedules with retention.
+    Supports on-demand full backups and restores.
   displayName: clickhouse-backup
   executionMode: ProviderManaged
   parametersSchema:
@@ -63,7 +63,7 @@ spec:
   providerManaged:
     limits:
       maxPITREnabledStorages: 0
-      maxSchedulesPerStorage: 10
+      maxSchedulesPerStorage: 0
       maxStorages: 1
     providerRef:
       name: altinity-clickhouse
