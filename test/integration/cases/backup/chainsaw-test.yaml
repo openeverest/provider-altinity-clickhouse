@@ -9,6 +9,8 @@ spec:
         content: kubectl get instance,backup,restore,chi,chb,chbs,chr,chk,backupstorage -n default -o yaml || true
     - script:
         content: kubectl logs -n default -l app.kubernetes.io/name=provider-altinity-clickhouse --tail=300 || true
+    - script:
+        content: kubectl logs -n default -l app.kubernetes.io/name=operator --all-containers --tail=500 || true
   steps:
     - name: install
       try:
