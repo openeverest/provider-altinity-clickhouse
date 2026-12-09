@@ -44,6 +44,7 @@ import (
 	"sigs.k8s.io/structured-merge-diff/v6/typed"
 	"sigs.k8s.io/yaml"
 
+	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
@@ -66,10 +67,23 @@ func newInterceptedTestContext(t *testing.T, funcs interceptor.Funcs, instance *
 	require.NoError(t, storagev1.AddToScheme(scheme))
 	require.NoError(t, chiv1.AddToScheme(scheme))
 	require.NoError(t, chkv1.AddToScheme(scheme))
+	require.NoError(t, backupv1alpha1.AddToScheme(scheme))
 	require.NoError(t, cmapi.AddToScheme(scheme))
 
 	all := append([]client.Object{instance, testProvider(t)}, objs...)
-	fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(all...).WithStatusSubresource(&corev1alpha1.Instance{}).WithInterceptorFuncs(funcs).
+	fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(all...).
+		WithIndex(&backupv1alpha1.Backup{}, controller.IndexBackupInstanceName, func(obj client.Object) []string {
+			backup := obj.(*backupv1alpha1.Backup)
+			if backup.Spec.Origin.InstanceRef == nil {
+				return nil
+			}
+			return []string{backup.Spec.Origin.InstanceRef.Name}
+		}).
+		WithIndex(&backupv1alpha1.Restore{}, controller.IndexRestoreInstanceName, func(obj client.Object) []string {
+			restore := obj.(*backupv1alpha1.Restore)
+			return []string{restore.Spec.InstanceRef.Name}
+		}).
+		WithStatusSubresource(&corev1alpha1.Instance{}).WithInterceptorFuncs(funcs).
 		WithTypeConverters(networkPolicyTypeConverter{
 			schema:  applyconfigurations.NewTypeConverter(clientgoscheme.Scheme),
 			deduced: managedfields.NewDeducedTypeConverter(),

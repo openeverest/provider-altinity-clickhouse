@@ -22,6 +22,12 @@ spec:
         - deprecated: true
           image: clickhouse/clickhouse-server:24.8.14
           version: 24.8.14
+    clickhouse-backup:
+      defaultVersion: 2.8.3
+      kind: clickhouse-backup
+      versions:
+        - image: altinity/clickhouse-backup:2.8.3
+          version: 2.8.3
     clickhouse-keeper:
       defaultVersion: 26.8.31.2
       versions:
@@ -36,6 +42,8 @@ spec:
           image: clickhouse/clickhouse-keeper:25.3.5
           version: 25.3.5
   components:
+    backupAgent:
+      type: clickhouse-backup
     engine:
       parametersSchema:
         openAPIV3Schema:
@@ -715,22 +723,27 @@ spec:
         - advanced
   versions:
     - components:
+        backupAgent: 2.8.3
         engine: 26.8.31.2
         keeper: 26.8.31.2
       name: "26.8"
     - components:
+        backupAgent: 2.8.3
         engine: 26.3.56.2
         keeper: 26.3.56.2
       name: "26.3"
     - components:
+        backupAgent: 2.8.3
         engine: 25.3.14.14
         keeper: 25.3.14.14
       name: "25.3"
     - components:
+        backupAgent: 2.8.3
         engine: 25.5.2
         keeper: 25.3.14.14
       name: "25.5"
     - components:
+        backupAgent: 2.8.3
         engine: 24.8.14
         keeper: 25.3.14.14
       name: "24.8"

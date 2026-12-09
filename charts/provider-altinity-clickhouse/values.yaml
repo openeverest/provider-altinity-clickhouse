@@ -228,6 +228,8 @@ operator:
   # clusters, also set runAsNonRoot: true and runAsUser: 65534 in
   # podSecurityContext and crdHook.podSecurityContext.
   podSecurityContext:
+    runAsUser: null
+    runAsGroup: null
     seccompProfile:
       type: RuntimeDefault
   operator:
@@ -240,6 +242,8 @@ operator:
     containerSecurityContext: *operatorContainerSecurityContext
   crdHook:
     podSecurityContext:
+      runAsUser: null
+      runAsGroup: null
       seccompProfile:
         type: RuntimeDefault
     containerSecurityContext: *operatorContainerSecurityContext

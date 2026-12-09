@@ -32,6 +32,12 @@ the provider), not chainsaw's default ephemeral per-test namespace.
 
 ## Cases
 
+### `backup`
+
+Installs an S3 mock and provisions a replicated Instance. It asserts the
+Altinity backup sidecar, takes an on-demand backup, drops and restores a
+replicated table, and verifies the restored row on every replica.
+
 ### `standalone`
 
 Provisions a standalone (single-replica) Instance and asserts:

@@ -2,7 +2,7 @@
 # This file defines the provider name and maps logical component names
 # to their component types (defined in versions.yaml).
 
-name: provider-altinity-clickhouse
+name: altinity-clickhouse
 
 # Instance-wide parameters (Instance.spec.parameters), a Go type in
 # definition/types.go.
@@ -14,6 +14,8 @@ components:
     parametersSchema: ClickHouseParameters
   keeper:
     type: clickhouse-keeper
+  backupAgent:
+    type: clickhouse-backup
 
 # Component types: the kind of the software each type runs, published as
 # Provider.spec.componentTypes.<type>.kind and matched by monitoring classes.
@@ -21,3 +23,5 @@ components:
 componentTypes:
   clickhouse:
     kind: clickhouse
+  clickhouse-backup:
+    kind: clickhouse-backup

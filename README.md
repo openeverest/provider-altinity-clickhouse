@@ -47,7 +47,7 @@ never manages pods directly — all lifecycle work is delegated to the operator.
 
 | provider-altinity-clickhouse | OpenEverest | Altinity ClickHouse operator | Kubernetes |
 |---|---|---|---|
-| `0.4.x` | `2.0.0-alpha.1` | `0.27.x` (`>= 0.27.4`, bundled) | `1.30` – `1.34` |
+| `0.4.x` | `2.0.0-alpha.1` | `0.28.x` (`>= 0.28.0`, bundled) | `1.30` – `1.34` |
 | `0.3.x` | `2.0.0-dev.4` | `0.27.x` (`>= 0.27.4`, bundled) | `1.30` – `1.34` |
 | `0.2.x` | `2.0.0-dev.4` | `0.27.x` (`>= 0.27.4`, bundled) | `1.30` – `1.34` |
 | `0.1.x` | `2.0.0-dev.1` – `2.0.0-dev.4` | `0.27.x` (`0.27.1` bundled) | `1.30` – `1.34` |
@@ -80,10 +80,10 @@ Stateful workloads additionally report:
 |---|---|---|
 | Persistent storage | ✅ | `spec.components.engine.storage`; volumes are retained on deletion by default, see [Data retention](#data-retention) |
 | Storage expansion | ✅ | when the StorageClass allows volume expansion; growing volumes on one that does not is rejected |
-| Backups (on demand) | ❌ | planned |
-| Backups (scheduled) | ❌ | planned |
+| Backups (on demand) | ✅ | full backups to one S3-compatible `BackupStorage`; managed by Altinity's backup CR |
+| Backups (scheduled) | ❌ | blocked by the Altinity 0.28 cluster-wide backup cache; tracked in #114 |
 | Point-in-time recovery | ❌ | planned |
-| Restore | ❌ | planned |
+| Restore | ✅ | restore a full backup into the source Instance |
 
 ## Prerequisites
 
@@ -500,6 +500,38 @@ it was running with: switching to `Delete` in the same edit as the scale-down ke
 PVC (deleted with the Instance), so change the policy first. Retained PVCs are not cleaned up automatically — delete them once the data
 is no longer needed. The StorageClass `reclaimPolicy` additionally decides whether
 the underlying volume outlives a deleted PVC.
+
+### Backup and restore
+
+> [!IMPORTANT]
+> Altinity operator backup resources are experimental in 0.28. The provider
+> pins the operator and `clickhouse-backup` image versions together.
+
+The shipped `clickhouse-backup` `BackupClass` supports one S3 or
+S3-compatible `BackupStorage` per Instance, with `AccessKey` authentication:
+
+```yaml
+spec:
+  backup:
+    enabled: true
+    classRef:
+      name: clickhouse-backup
+    storages:
+      - storageRef:
+          name: application-backups
+```
+
+Recurring schedules are not advertised yet: Altinity 0.28's separate backup
+manager cannot use its cluster-wide namespace cache, so a
+`ClickHouseBackupSchedule` created outside the operator's own namespace cannot
+reconcile. This remains tracked in #114. Time-based retention and
+point-in-time recovery are also not supported.
+
+On-demand backups set `deletionPolicy: Delete` by default. The provider
+deletes their remote data before removing the operator `ClickHouseBackup`;
+use `Retain` to keep the objects in storage. Restores accept a successful
+on-demand `Backup` from the same Instance. Cross-Instance restore is blocked by
+the same Altinity 0.28 cluster-wide backup cache limitation tracked in #114.
 
 ### Maintenance approval
 

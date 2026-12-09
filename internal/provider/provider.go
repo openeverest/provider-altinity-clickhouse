@@ -41,10 +41,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/yaml"
 
+	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/definition"
+	"github.com/openeverest/provider-altinity-clickhouse/definition/backupclasses"
 	"github.com/openeverest/provider-altinity-clickhouse/definition/components"
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -55,16 +57,18 @@ var _ controller.ProviderInterface = (*Provider)(nil)
 // Provider implements controller.ProviderInterface for ClickHouse via the Altinity operator.
 type Provider struct {
 	controller.BaseProvider
+	backupDataDeleter func(*controller.Context, *backupv1alpha1.Backup) (bool, error)
 }
 
 // New creates a new Provider instance.
 func New() *Provider {
-	return &Provider{
+	p := &Provider{
 		BaseProvider: controller.BaseProvider{
 			ProviderName: common.ProviderName,
 			SchemeFuncs: []func(*runtime.Scheme) error{
 				chiv1.AddToScheme,
 				chkv1.AddToScheme,
+				backupv1alpha1.AddToScheme,
 				cmapi.AddToScheme,
 				networkingv1.AddToScheme,
 				storagev1.AddToScheme,
@@ -83,6 +87,8 @@ func New() *Provider {
 				controller.WatchOwned(&corev1.Secret{}, predicate.NewPredicateFuncs(func(o client.Object) bool {
 					return o.GetLabels()[controller.ProviderLabel] == common.ProviderName
 				})),
+				controller.WatchExternal(&corev1.Secret{},
+					handler.EnqueueRequestsFromMapFunc(enqueueBackupOperatorCredentialsInstance)),
 				controller.WatchOwned(&networkingv1.NetworkPolicy{}),
 				// A LoadBalancer address goes into the server certificate.
 				controller.WatchExternal(&corev1.Service{},
@@ -94,9 +100,13 @@ func New() *Provider {
 				controller.WatchExternal(&corev1.Pod{},
 					handler.EnqueueRequestsFromMapFunc(instanceForPod),
 					podServingChanged()),
+				controller.WatchExternal(&backupv1alpha1.Restore{},
+					handler.EnqueueRequestsFromMapFunc(enqueueRestoreInstance)),
 			},
 		},
 	}
+	p.SetShippedBackupClasses(backupclasses.Shipped())
+	return p
 }
 
 // Sync applies the resources the selected topology needs.
@@ -127,7 +137,12 @@ func (p *Provider) Sync(c *controller.Context) error {
 			return err
 		}
 	}
-
+	if err := ensureBackupStorageSecret(c); err != nil {
+		return err
+	}
+	if err := ensureBackupOperatorCredentials(c); err != nil {
+		return err
+	}
 	var syncErr error
 	switch topology {
 	case common.TopologyReplicated:
@@ -514,6 +529,9 @@ func buildCHIWired(c *controller.Context, l clusterLayout, keeper keeperWiring) 
 				Spec:              pvcSpec,
 			}},
 		},
+	}
+	if err := applyBackupToCHI(c, &spec); err != nil {
+		return nil, fmt.Errorf("configure operator backup: %w", err)
 	}
 
 	if settings != nil {

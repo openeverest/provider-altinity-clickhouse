@@ -30,6 +30,12 @@ const (
 	// (replicated topology only).
 	ComponentKeeper = "keeper"
 
+	// ComponentBackupAgent is the clickhouse-backup sidecar.
+	ComponentBackupAgent = "backupAgent"
+
+	// ComponentTypeClickHouseBackup is the clickhouse-backup component type.
+	ComponentTypeClickHouseBackup = "clickhouse-backup"
+
 	// KeeperDefaultCPU, KeeperDefaultMemory and KeeperDefaultStorage size each
 	// Keeper node when the keeper component does not say otherwise.
 	KeeperDefaultCPU     = "500m"
@@ -94,6 +100,9 @@ const (
 	// StatefulSet and the pod of each ClickHouse host, naming its shard.
 	LabelCHIShard = "clickhouse.altinity.com/shard"
 
+	// LabelCHIReplica names a ClickHouse host's replica.
+	LabelCHIReplica = "clickhouse.altinity.com/replica"
+
 	// LabelCHIReady marks, with LabelCHIReadyValue, the ClickHouse pods the
 	// Altinity operator serves clients from: the client Service selects on
 	// it. The operator takes the mark off a host it is about to restart and
@@ -105,6 +114,7 @@ const (
 	// containers in their pod templates.
 	ContainerClickHouse = "clickhouse"
 	ContainerKeeper     = "clickhouse-keeper"
+	ContainerBackup     = "clickhouse-backup"
 
 	// LabelCHIReclaimPolicy and LabelCHKReclaimPolicy are the PVC labels the
 	// Altinity operator reads a volume's reclaim policy from when deciding

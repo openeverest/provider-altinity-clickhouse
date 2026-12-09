@@ -43,6 +43,51 @@ rules:
   - list
   - watch
 - apiGroups:
+  - backup.openeverest.io
+  resources:
+  - backupclasses
+  - backupstorageclasses
+  - backupstorages
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - backup.openeverest.io
+  resources:
+  - backupclasses/status
+  verbs:
+  - patch
+- apiGroups:
+  - backup.openeverest.io
+  resources:
+  - backups
+  - restores
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - backup.openeverest.io
+  resources:
+  - backups/finalizers
+  - restores/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - backup.openeverest.io
+  resources:
+  - backups/status
+  - restores/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
   - cert-manager.io
   resources:
   - certificates
@@ -90,7 +135,9 @@ rules:
 - apiGroups:
   - clickhouse.altinity.com
   resources:
+  - clickhousebackups
   - clickhouseinstallations
+  - clickhouserestores
   verbs:
   - create
   - delete
@@ -102,13 +149,17 @@ rules:
 - apiGroups:
   - clickhouse.altinity.com
   resources:
+  - clickhousebackups/finalizers
   - clickhouseinstallations/finalizers
+  - clickhouserestores/finalizers
   verbs:
   - update
 - apiGroups:
   - clickhouse.altinity.com
   resources:
+  - clickhousebackups/status
   - clickhouseinstallations/status
+  - clickhouserestores/status
   verbs:
   - get
 - apiGroups:

@@ -1,0 +1,117 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: backup
+spec:
+  description: Operator-native on-demand backup and restore of ClickHouse.
+  catch:
+    - script:
+        content: kubectl get instance,backup,restore,chi,chb,chbs,chr,chk,backupstorage -n default -o yaml || true
+    - script:
+        content: kubectl logs -n default -l app.kubernetes.io/name=provider-altinity-clickhouse --tail=300 || true
+    - script:
+        content: kubectl logs -n default -l app.kubernetes.io/name=operator --all-containers --tail=500 || true
+  steps:
+    - name: install
+      try:
+        - apply:
+            file: 00-s3.yaml
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: clickhouse-backup-s3
+                namespace: default
+              status:
+                readyReplicas: 1
+        - script:
+            content: |
+              set -eu
+              kubectl run clickhouse-backup-s3-create-bucket \
+                -n default --restart=Never --rm -i --attach \
+                --image=curlimages/curl:8.13.0 \
+                --command -- curl -fsS --retry 30 --retry-connrefused --retry-delay 2 -X PUT \
+                http://clickhouse-backup-s3.default.svc.cluster.local:9000/backups
+        - apply:
+            file: 10-instance.yaml
+        - assert:
+            file: 10-assert.yaml
+    - name: seed
+      try:
+        - script:
+            content: |
+              set -eu
+              NAME=itest-ch-backup
+              PW=$(kubectl get secret -n default "$NAME-credentials" -o jsonpath='{.data.password}' | base64 -d)
+              POD=$(kubectl get pod -n default -l clickhouse.altinity.com/chi=$NAME -o jsonpath='{.items[0].metadata.name}')
+              kubectl exec -n default "$POD" -c clickhouse -- clickhouse-client --user admin --password "$PW" -q \
+                "CREATE TABLE IF NOT EXISTS default.backup_test ON CLUSTER '{cluster}' (id UInt64) ENGINE = ReplicatedMergeTree('/clickhouse/tables/{shard}/backup_test', '{replica}') ORDER BY id"
+              kubectl exec -n default "$POD" -c clickhouse -- clickhouse-client --user admin --password "$PW" -q \
+                "INSERT INTO default.backup_test VALUES (42)"
+    - name: backup
+      try:
+        - apply:
+            file: 20-backup.yaml
+        - assert:
+            file: 20-assert.yaml
+    - name: restore
+      try:
+        - script:
+            content: |
+              set -eu
+              NAME=itest-ch-backup
+              PW=$(kubectl get secret -n default "$NAME-credentials" -o jsonpath='{.data.password}' | base64 -d)
+              POD=$(kubectl get pod -n default -l clickhouse.altinity.com/chi=$NAME -o jsonpath='{.items[0].metadata.name}')
+              kubectl exec -n default "$POD" -c clickhouse -- clickhouse-client --user admin --password "$PW" -q \
+                "DROP TABLE IF EXISTS default.backup_test ON CLUSTER '{cluster}' NO DELAY"
+        - apply:
+            file: 30-restore.yaml
+        - assert:
+            file: 30-assert.yaml
+        - script:
+            content: |
+              set -eu
+              NAME=itest-ch-backup
+              PW=$(kubectl get secret -n default "$NAME-credentials" -o jsonpath='{.data.password}' | base64 -d)
+              for POD in $(kubectl get pod -n default -l clickhouse.altinity.com/chi=$NAME -o name | sort); do
+                [ "$(kubectl exec -n default "$POD" -c clickhouse -- clickhouse-client --user admin --password "$PW" -q \
+                  "SELECT groupArray(id) FROM default.backup_test")" = "[42]" ]
+              done
+    - name: cleanup
+      try:
+        - command:
+            entrypoint: "true"
+      finally:
+        - command:
+            entrypoint: kubectl
+            args: [delete, restore, itest-ch-backup-restore, -n, default, --ignore-not-found, --wait=false]
+        - command:
+            entrypoint: kubectl
+            args: [delete, backups, -n, default, --all, --ignore-not-found, --wait=false]
+        - command:
+            entrypoint: kubectl
+            args: [delete, instance, itest-ch-backup, -n, default, --ignore-not-found, --wait=false]
+        - command:
+            entrypoint: kubectl
+            args: [delete, backupstorage, clickhouse-backup-s3, -n, default, --ignore-not-found, --wait=false]
+        - command:
+            entrypoint: kubectl
+            args: [delete, "deployment,service", -n, default, -l, app=clickhouse-backup-s3, --ignore-not-found, --wait=false]
+        - command:
+            entrypoint: kubectl
+            args: [delete, secret, clickhouse-backup-s3-credentials, -n, default, --ignore-not-found, --wait=false]
+        - command:
+            entrypoint: kubectl
+            args: [delete, pvc, -n, default, -l, clickhouse.altinity.com/chi=itest-ch-backup, --ignore-not-found, --wait=false]
+        - command:
+            entrypoint: kubectl
+            args:
+              - delete
+              - pvc
+              - -n
+              - default
+              - -l
+              - clickhouse-keeper.altinity.com/chk=itest-ch-backup-keeper
+              - --ignore-not-found
+              - --wait=false
