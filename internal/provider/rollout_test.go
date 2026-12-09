@@ -122,7 +122,7 @@ func TestRolloutAppliesNewCluster(t *testing.T) {
 
 func TestRolloutInputsChangeForActiveRestore(t *testing.T) {
 	instance, credentials := backupTestInstance()
-	source := backupTestBackup("source", "source")
+	source := backupTestBackup("source", instance.Name)
 	source.Status.State = backupv1alpha1.BackupStateSucceeded
 	source.Status.Path = "backups/source"
 	restore := &backupv1alpha1.Restore{

@@ -1,9 +1,0 @@
-apiVersion: backup.openeverest.io/v1alpha1
-kind: Restore
-metadata:
-  name: itest-ch-backup-cross-restore
-  namespace: default
-status:
-  state: Succeeded
-  operatorRestoreRef:
-    kind: ClickHouseRestore

@@ -115,6 +115,12 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 			State: backupv1alpha1.RestoreStatePending, Message: fmt.Sprintf("Waiting for Backup %q to succeed", source.Name),
 		}, nil
 	}
+	if origin := source.Spec.Origin.InstanceRef; origin == nil || origin.Name != c.Name() {
+		return controller.RestoreExecutionStatus{
+			State:   backupv1alpha1.RestoreStateFailed,
+			Message: "Cross-Instance restore is not supported by the bundled Altinity 0.28 cluster-wide backup cache",
+		}, nil
+	}
 
 	desired, err := desiredBackupStorageConfig(c)
 	if err != nil {
@@ -169,9 +175,6 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 			operatorRestore.Spec.BackupName = backupName
 			operatorRestore.Spec.Overwrite = chtypes.NewStringBool(true)
 			operatorRestore.Spec.RBAC = chtypes.NewStringBool(true)
-			if ref := source.Spec.Origin.InstanceRef; ref != nil && ref.Name != c.Name() {
-				operatorRestore.Spec.SourceInstallation = ref.Name
-			}
 		}
 		return controllerutil.SetControllerReference(restore, operatorRestore, c.Client().Scheme())
 	}); err != nil {

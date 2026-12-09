@@ -16,7 +16,6 @@ package provider
 
 import (
 	"testing"
-	"time"
 
 	chiv1 "github.com/altinity/clickhouse-operator/pkg/apis/clickhouse.altinity.com/v1"
 	chconfig "github.com/altinity/clickhouse-operator/pkg/model/chi/config"
@@ -126,7 +125,7 @@ func TestSyncBackupUsesNativeClickHouseBackup(t *testing.T) {
 	assert.Equal(t, backup.UID, operatorBackup.OwnerReferences[0].UID)
 }
 
-func TestCrossInstanceRestoreTemporarilyUsesSourcePath(t *testing.T) {
+func TestCrossInstanceRestoreIsRejected(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	source := backupTestBackup("source-backup", "source")
 	source.Status.Path = "team/backups/ns/source/source-uid/s3"
@@ -134,9 +133,6 @@ func TestCrossInstanceRestoreTemporarilyUsesSourcePath(t *testing.T) {
 	restore := &backupv1alpha1.Restore{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: "restore-source", Namespace: instance.Namespace, UID: types.UID("restore-uid"),
-			Annotations: map[string]string{
-				"backup.openeverest.io/config-applied-at": time.Now().Add(-backupConfigPropagationDelay).Format(time.RFC3339Nano),
-			},
 		},
 		Spec: backupv1alpha1.RestoreSpec{
 			InstanceRef: commonv1alpha1.ObjectRef{Name: instance.Name},
@@ -151,76 +147,11 @@ func TestCrossInstanceRestoreTemporarilyUsesSourcePath(t *testing.T) {
 	storage, storageSecret := backupTestStorage()
 	c := newTestContext(t, instance, credentials, source, restore, backupAccepted(storage), storageSecret)
 
-	desired, err := desiredBackupStorageConfig(c)
-	require.NoError(t, err)
-	assert.Equal(t, restore.Name, desired.Restore.Name)
-	assert.Equal(t, source.Status.Path, desired.Path)
-	require.NoError(t, ensureBackupStorageSecret(c))
-
-	secret := &corev1.Secret{}
-	require.NoError(t, c.Get(secret, desired.SecretName))
-	assert.Contains(t, string(secret.Data[backupConfigKey]),
-		"path: "+source.Status.Path+"/{cluster}/{shard}")
-
-	chi, err := buildCHI(c, layout(c))
-	require.NoError(t, err)
-	chi.Status = &chiv1.Status{Status: chiv1.StatusCompleted}
-	require.NoError(t, c.Client().Create(c.Context(), chi))
-	generatedConfig, err := renderBackupStorageConfig(c, desired)
-	require.NoError(t, err)
-	require.NoError(t, c.Client().Create(c.Context(), &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: instance.Name + "-" + common.CHIClusterName + "-backup-config", Namespace: instance.Namespace,
-		},
-		Data: map[string][]byte{backupConfigKey: generatedConfig},
-	}))
 	status, err := New().SyncRestore(c, restore)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.RestoreStatePending, status.State)
-	operatorRestore := &chiv1.ClickHouseRestore{}
-	require.NoError(t, c.Get(operatorRestore, restore.Name))
-	assert.Equal(t, source.Spec.Origin.InstanceRef.Name, operatorRestore.Spec.SourceInstallation)
-}
-
-func TestRestoreEnablesSidecarOnInstanceWithoutBackupConfiguration(t *testing.T) {
-	instance := newTestInstance("target", "ns", "")
-	credentials := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: credentialsSecretName(instance.Name), Namespace: instance.Namespace,
-		},
-		Data: map[string][]byte{
-			common.CredentialsKeyUsername: []byte("admin"),
-			common.CredentialsKeyPassword: []byte("clickhouse-password"),
-		},
-	}
-	source := backupTestBackup("source-backup", "source")
-	source.Status.Path = "team/backups/ns/source/source-uid/s3"
-	source.Status.State = backupv1alpha1.BackupStateSucceeded
-	restore := &backupv1alpha1.Restore{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "restore-source", Namespace: instance.Namespace, UID: types.UID("restore-uid"),
-		},
-		Spec: backupv1alpha1.RestoreSpec{
-			InstanceRef: commonv1alpha1.ObjectRef{Name: instance.Name},
-			DataSource: backupv1alpha1.DataSource{
-				Type: backupv1alpha1.DataSourceTypeBackup,
-				Backup: &backupv1alpha1.DataSourceBackup{
-					BackupRef: commonv1alpha1.ObjectRef{Name: source.Name},
-				},
-			},
-		},
-	}
-	storage, storageSecret := backupTestStorage()
-	c := newTestContext(t, instance, credentials, source, restore, backupAccepted(storage), storageSecret)
-
-	desired, err := desiredBackupStorageConfig(c)
-	require.NoError(t, err)
-	require.NotNil(t, desired)
-	chi, err := buildCHI(c, layout(c))
-	require.NoError(t, err)
-	require.NotNil(t, chi.Spec.Backup)
-	assert.Equal(t, desired.SecretName, chi.Spec.Backup.GetStorageConfigSecretName())
-	require.Len(t, chi.Spec.Templates.PodTemplates[0].Spec.Containers, 2)
+	assert.Equal(t, backupv1alpha1.RestoreStateFailed, status.State)
+	assert.Contains(t, status.Message, "Cross-Instance")
+	assert.Error(t, c.Get(&chiv1.ClickHouseRestore{}, restore.Name))
 }
 
 func TestCleanupBackupDeletesRemoteDataBeforeOperatorResource(t *testing.T) {

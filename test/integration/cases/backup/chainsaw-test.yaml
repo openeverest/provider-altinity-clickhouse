@@ -78,25 +78,6 @@ spec:
                 [ "$(kubectl exec -n default "$POD" -c clickhouse -- clickhouse-client --user admin --password "$PW" -q \
                   "SELECT groupArray(id) FROM default.backup_test")" = "[42]" ]
               done
-    - name: cross-restore
-      try:
-        - apply:
-            file: 25-target.yaml
-        - assert:
-            file: 25-assert.yaml
-        - apply:
-            file: 35-restore.yaml
-        - assert:
-            file: 35-assert.yaml
-        - script:
-            content: |
-              set -eu
-              NAME=itest-ch-backup-target
-              PW=$(kubectl get secret -n default "$NAME-credentials" -o jsonpath='{.data.password}' | base64 -d)
-              for POD in $(kubectl get pod -n default -l clickhouse.altinity.com/chi=$NAME -o name | sort); do
-                [ "$(kubectl exec -n default "$POD" -c clickhouse -- clickhouse-client --user admin --password "$PW" -q \
-                  "SELECT groupArray(id) FROM default.backup_test")" = "[42]" ]
-              done
     - name: cleanup
       try:
         - command:
@@ -107,16 +88,10 @@ spec:
             args: [delete, restore, itest-ch-backup-restore, -n, default, --ignore-not-found, --wait=false]
         - command:
             entrypoint: kubectl
-            args: [delete, restore, itest-ch-backup-cross-restore, -n, default, --ignore-not-found, --wait=false]
-        - command:
-            entrypoint: kubectl
             args: [delete, backups, -n, default, --all, --ignore-not-found, --wait=false]
         - command:
             entrypoint: kubectl
             args: [delete, instance, itest-ch-backup, -n, default, --ignore-not-found, --wait=false]
-        - command:
-            entrypoint: kubectl
-            args: [delete, instance, itest-ch-backup-target, -n, default, --ignore-not-found, --wait=false]
         - command:
             entrypoint: kubectl
             args: [delete, backupstorage, clickhouse-backup-s3, -n, default, --ignore-not-found, --wait=false]
@@ -131,9 +106,6 @@ spec:
             args: [delete, pvc, -n, default, -l, clickhouse.altinity.com/chi=itest-ch-backup, --ignore-not-found, --wait=false]
         - command:
             entrypoint: kubectl
-            args: [delete, pvc, -n, default, -l, clickhouse.altinity.com/chi=itest-ch-backup-target, --ignore-not-found, --wait=false]
-        - command:
-            entrypoint: kubectl
             args:
               - delete
               - pvc
@@ -141,16 +113,5 @@ spec:
               - default
               - -l
               - clickhouse-keeper.altinity.com/chk=itest-ch-backup-keeper
-              - --ignore-not-found
-              - --wait=false
-        - command:
-            entrypoint: kubectl
-            args:
-              - delete
-              - pvc
-              - -n
-              - default
-              - -l
-              - clickhouse-keeper.altinity.com/chk=itest-ch-backup-target-keeper
               - --ignore-not-found
               - --wait=false

@@ -1,7 +1,0 @@
-apiVersion: core.openeverest.io/v1alpha1
-kind: Instance
-metadata:
-  name: itest-ch-backup-target
-  namespace: default
-status:
-  (conditions[?type == 'Ready'].status | [0]): "True"

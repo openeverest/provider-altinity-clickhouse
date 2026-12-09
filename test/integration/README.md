@@ -36,8 +36,7 @@ the provider), not chainsaw's default ephemeral per-test namespace.
 
 Installs an S3 mock and provisions a replicated Instance. It asserts the
 Altinity backup sidecar, takes an on-demand backup, drops and restores a
-replicated table, restores the same backup into a second Instance, and verifies
-the restored row on every replica.
+replicated table, and verifies the restored row on every replica.
 
 ### `standalone`
 

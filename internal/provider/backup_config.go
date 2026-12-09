@@ -140,6 +140,9 @@ func activeBackupRestore(c *controller.Context) (*backupv1alpha1.Restore, *backu
 		if source.Spec.Origin.External == nil && source.Status.Path == "" {
 			continue
 		}
+		if source.Spec.Origin.InstanceRef == nil || source.Spec.Origin.InstanceRef.Name != c.Name() {
+			continue
+		}
 		return restore, source, nil
 	}
 	return nil, nil, nil

@@ -83,7 +83,7 @@ Stateful workloads additionally report:
 | Backups (on demand) | ✅ | full backups to one S3-compatible `BackupStorage`; managed by Altinity's backup CR |
 | Backups (scheduled) | ❌ | blocked by the Altinity 0.28 cluster-wide backup cache; tracked in #114 |
 | Point-in-time recovery | ❌ | planned |
-| Restore | ✅ | restore a full backup into the same or another Instance |
+| Restore | ✅ | restore a full backup into the source Instance |
 
 ## Prerequisites
 
@@ -530,9 +530,8 @@ point-in-time recovery are also not supported.
 On-demand backups set `deletionPolicy: Delete` by default. The provider
 deletes their remote data before removing the operator `ClickHouseBackup`;
 use `Retain` to keep the objects in storage. Restores accept a successful
-on-demand or scheduled `Backup`. During a cross-Instance restore the provider
-temporarily points the target sidecars at the source backup path and resumes
-the target's normal schedules after the restore.
+on-demand `Backup` from the same Instance. Cross-Instance restore is blocked by
+the same Altinity 0.28 cluster-wide backup cache limitation tracked in #114.
 
 ### Maintenance approval
 
