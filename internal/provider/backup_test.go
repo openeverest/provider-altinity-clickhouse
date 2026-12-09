@@ -16,6 +16,7 @@ package provider
 
 import (
 	"testing"
+	"time"
 
 	chiv1 "github.com/altinity/clickhouse-operator/pkg/apis/clickhouse.altinity.com/v1"
 	chconfig "github.com/altinity/clickhouse-operator/pkg/model/chi/config"
@@ -133,6 +134,9 @@ func TestCrossInstanceRestoreTemporarilyUsesSourcePath(t *testing.T) {
 	restore := &backupv1alpha1.Restore{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: "restore-source", Namespace: instance.Namespace, UID: types.UID("restore-uid"),
+			Annotations: map[string]string{
+				"backup.openeverest.io/config-applied-at": time.Now().Add(-backupConfigPropagationDelay).Format(time.RFC3339Nano),
+			},
 		},
 		Spec: backupv1alpha1.RestoreSpec{
 			InstanceRef: commonv1alpha1.ObjectRef{Name: instance.Name},

@@ -49,6 +49,8 @@ import (
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
 
+const backupConfigPropagationDelay = 30 * time.Second
+
 var (
 	_ controller.BackupProvider = (*Provider)(nil)
 	_ controller.BackupWatcher  = (*Provider)(nil)
@@ -147,6 +149,15 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 			State: backupv1alpha1.RestoreStatePending, Message: "Waiting for the ClickHouse backup sidecars to load the source path",
 		}, nil
 	}
+	ready, err := backupConfigPropagationReady(c, restore)
+	if err != nil {
+		return controller.RestoreExecutionStatus{}, err
+	}
+	if !ready {
+		return controller.RestoreExecutionStatus{
+			State: backupv1alpha1.RestoreStatePending, Message: "Waiting for the backup manager cache to load the source path",
+		}, nil
+	}
 
 	backupName := engineBackupName(source)
 	operatorRestore := &chiv1.ClickHouseRestore{ObjectMeta: metav1.ObjectMeta{
@@ -170,6 +181,24 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 	out := mapRestoreStatus(operatorRestore.Status.OperationStatus)
 	out.OperatorRestoreRef = backupRef(chiv1.ClickHouseRestoreCRDResourceKind, operatorRestore.Name)
 	return out, nil
+}
+
+func backupConfigPropagationReady(c *controller.Context, restore *backupv1alpha1.Restore) (bool, error) {
+	const annotation = "backup.openeverest.io/config-applied-at"
+	now := time.Now().UTC()
+	value := restore.Annotations[annotation]
+	if applied, err := time.Parse(time.RFC3339Nano, value); err == nil {
+		return now.Sub(applied) >= backupConfigPropagationDelay, nil
+	}
+	patch := client.MergeFrom(restore.DeepCopy())
+	if restore.Annotations == nil {
+		restore.Annotations = make(map[string]string)
+	}
+	restore.Annotations[annotation] = now.Format(time.RFC3339Nano)
+	if err := c.Client().Patch(c.Context(), restore, patch); err != nil {
+		return false, fmt.Errorf("record backup storage config propagation: %w", err)
+	}
+	return false, nil
 }
 
 func (p *Provider) CleanupBackup(c *controller.Context, backup *backupv1alpha1.Backup) (bool, error) {
