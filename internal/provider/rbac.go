@@ -25,6 +25,7 @@ package provider
 // +kubebuilder:rbac:groups=core.openeverest.io,resources=instances/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=core.openeverest.io,resources=instances/finalizers,verbs=update
 // +kubebuilder:rbac:groups=core.openeverest.io,resources=providers,verbs=get;list;watch
+// +kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions,verbs=get;list;watch
 
 // Events the provider-runtime records on Instances, such as validation warnings
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;patch
