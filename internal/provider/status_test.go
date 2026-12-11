@@ -485,7 +485,7 @@ func TestInstanceForPod(t *testing.T) {
 	assert.Equal(t, "ns", requests[0].Namespace)
 	assert.Equal(t, "db", requests[0].Name)
 
-	pod.Labels[controller.ProviderLabel] = "another-provider"
+	pod.Labels[contract.ProviderLabel] = "another-provider"
 	assert.Empty(t, instanceForPod(t.Context(), pod))
 }
 
