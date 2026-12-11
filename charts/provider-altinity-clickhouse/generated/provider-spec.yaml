@@ -77,6 +77,8 @@ spec:
     keeper:
       type: clickhouse-keeper
   defaultVersion: "26.8"
+  lifecycle:
+    stop: {}
   monitoring:
     componentTypes:
       clickhouse:
@@ -191,7 +193,6 @@ spec:
           - username
           - password
         label: ClickHouse admin credentials
-  suspend: {}
   topologies:
     replicated:
       components:

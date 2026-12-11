@@ -55,17 +55,14 @@ func stopSwitch(c *controller.Context) *chtypes.StringBool {
 
 // stopReplicated stops ClickHouse, then Keeper.
 func stopReplicated(c *controller.Context, gate *rolloutGate, chi *chiv1.ClickHouseInstallation, chk *chkv1.ClickHouseKeeperInstallation) error {
-	if err := applyAndWaitForCHI(c, gate, chi); err != nil {
+	rolled, err := applyCHI(c, gate, chi)
+	if err != nil || !rolled {
 		return err
 	}
 	if _, err := gate.apply(c, chk, "chk"); err != nil {
 		return fmt.Errorf("apply ClickHouseKeeperInstallation: %w", err)
 	}
-	live := &chkv1.ClickHouseKeeperInstallation{}
-	if err := c.Get(live, keeperCRName(c.Name())); err != nil {
-		return fmt.Errorf("read ClickHouseKeeperInstallation: %w", err)
-	}
-	return waitForCHK(c, live)
+	return nil
 }
 
 // stopStatus reports Stopped once the operator has stopped every installation

@@ -172,7 +172,7 @@ func TestStatusWhileStopped(t *testing.T) {
 		{"pod still terminating", standalone, []client.Object{stoppedCHI(completed), clickhousePod},
 			corev1alpha1.ReasonStopping, "Stopping ClickHouse: 1 pods left"},
 		{"stopped", standalone, []client.Object{stoppedCHI(completed)},
-			corev1alpha1.ReasonStopped, ""},
+			corev1alpha1.ReasonStopped, "the engine is stopped"},
 
 		{"replicated: ClickHouse still running", replicated, []client.Object{chkIn(completed), chiIn(completed)},
 			corev1alpha1.ReasonStopping, "Stopping ClickHouse"},
@@ -181,7 +181,7 @@ func TestStatusWhileStopped(t *testing.T) {
 		{"replicated: Keeper pod still terminating", replicated, []client.Object{stoppedCHK(completed), stoppedCHI(completed), keeperPod},
 			corev1alpha1.ReasonStopping, "Stopping ClickHouse Keeper: 1 pods left"},
 		{"replicated: stopped", replicated, []client.Object{stoppedCHK(completed), stoppedCHI(completed)},
-			corev1alpha1.ReasonStopped, ""},
+			corev1alpha1.ReasonStopped, "the engine is stopped"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st, err := New().Status(newTestContext(t, tc.instance.DeepCopy(), tc.live...))
