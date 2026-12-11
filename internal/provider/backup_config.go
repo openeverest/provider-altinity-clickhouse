@@ -34,6 +34,7 @@ import (
 
 	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
 	s3class "github.com/openeverest/openeverest/v2/backupstorageclasses/s3"
+	"github.com/openeverest/openeverest/v2/contract"
 	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/definition/backupclasses"
@@ -172,7 +173,7 @@ func ensureBackupStorageSecret(c *controller.Context) error {
 	for i := range secrets.Items {
 		secret := &secrets.Items[i]
 		if secret.Labels[backupConfigLabel] != "true" ||
-			secret.Labels[controller.ProviderLabel] != common.ProviderName ||
+			secret.Labels[contract.ProviderLabel] != common.ProviderName ||
 			!metav1.IsControlledBy(secret, c.Instance()) ||
 			secret.Name == keep || secret.Name == currentSecret {
 			continue
