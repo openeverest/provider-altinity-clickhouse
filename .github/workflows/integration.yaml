@@ -149,6 +149,12 @@ jobs:
         env:
           INSTALL_OPENEVEREST: "true"
 
+      - name: Install the pinned OpenEverest lifecycle CRDs
+        run: |
+          go mod download github.com/openeverest/openeverest/v2
+          kubectl apply --server-side --force-conflicts -f \
+            "$(go list -m -f '{{.Dir}}' github.com/openeverest/openeverest/v2)/config/crd/bases"
+
       # The released core chart predates the Instance status the provider
       # reports (a phase of Pending, Provisioned or Terminating, plus
       # conditions), and its Instance CRD rejects it. Until a core release
