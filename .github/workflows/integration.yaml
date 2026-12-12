@@ -144,16 +144,16 @@ jobs:
           echo "OPENEVEREST_CHART_DIR=$GITHUB_WORKSPACE/_helm-charts/charts/everest" >> "$GITHUB_ENV"
           echo "OPENEVEREST_IMAGE=$OPENEVEREST_MAIN_IMAGE" >> "$GITHUB_ENV"
 
-      - name: Bring up OpenEverest core + provider (tilt ci)
-        run: tilt ci -f dev/Tiltfile
-        env:
-          INSTALL_OPENEVEREST: "true"
-
       - name: Install the pinned OpenEverest lifecycle CRDs
         run: |
           go mod download github.com/openeverest/openeverest/v2
           kubectl apply --server-side --force-conflicts -f \
             "$(go list -m -f '{{.Dir}}' github.com/openeverest/openeverest/v2)/config/crd/bases"
+
+      - name: Bring up OpenEverest core + provider (tilt ci)
+        run: tilt ci -f dev/Tiltfile
+        env:
+          INSTALL_OPENEVEREST: "true"
 
       # The released core chart predates the Instance status the provider
       # reports (a phase of Pending, Provisioned or Terminating, plus
