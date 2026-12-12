@@ -29,6 +29,14 @@
   verbs:
     - get
 - apiGroups:
+    - apiextensions.k8s.io
+  resources:
+    - customresourcedefinitions
+  verbs:
+    - get
+    - list
+    - watch
+- apiGroups:
     - apps
   resources:
     - statefulsets
@@ -176,6 +184,7 @@
     - core.openeverest.io
   resources:
     - instances/status
+    - providers/status
   verbs:
     - get
     - patch

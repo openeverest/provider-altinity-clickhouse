@@ -222,6 +222,19 @@ the way users do:
 A step cleanup restores this build if the case fails. The case swaps the
 provider out from under the cluster, so it does not run alongside the others.
 
+### `stop`
+
+Stops a replicated Instance with rows and asserts:
+
+1. The Instance reports `Stopped`, the CHI and CHK carry `stop: "True"` and are
+   `Completed`, no ClickHouse or Keeper pod runs and the client Service is gone, while the
+   2 ClickHouse and 3 Keeper volumes stay bound.
+2. A spec change is rejected while it is stopped.
+3. Starting drops the stop switch, the Instance is `Ready` again with the rows on both
+   replicas, and replication works.
+
+Needs OpenEverest with `spec.lifecycle.runPolicy` (openeverest/openeverest#3591).
+
 ### `scale`
 
 Scales a replicated Instance from 2 to 3 replicas, back to 2 and to 3 again:
