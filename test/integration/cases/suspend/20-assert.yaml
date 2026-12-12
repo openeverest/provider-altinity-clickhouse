@@ -6,10 +6,8 @@ metadata:
   namespace: default
 status:
   phase: Provisioned
-  conditions:
-    - type: Ready
-      status: "True"
-      reason: Stopped
+  (conditions[?type == 'Ready'].status | [0]): "True"
+  (conditions[?type == 'Ready'].reason | [0]): Stopped
 ---
 apiVersion: clickhouse.altinity.com/v1
 kind: ClickHouseInstallation

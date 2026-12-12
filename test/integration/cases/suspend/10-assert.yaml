@@ -5,9 +5,7 @@ metadata:
   namespace: default
 status:
   phase: Provisioned
-  conditions:
-    - type: Ready
-      status: "True"
+  (conditions[?type == 'Ready'].status | [0]): "True"
 ---
 apiVersion: clickhouse.altinity.com/v1
 kind: ClickHouseInstallation
