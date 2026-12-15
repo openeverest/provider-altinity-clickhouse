@@ -907,6 +907,16 @@ and code generation are documented once for all providers in
   tests, generated-file verification, Helm lint and every integration case on every pull
   request.
 
+### Releasing
+
+1. Run `make bump VERSION=X.Y.Z`: it sets the release in `Chart.yaml` and regenerates the
+   provider spec and BackupClasses stamped with it. Add a row for the `X.Y.x` series to the
+   [Compatibility](#compatibility) table if it is new.
+2. Commit the result through a pull request and merge it.
+3. Tag that commit `vX.Y.Z` and push the tag. The image build and the release refuse a tag
+   whose commit is not stamped with its version (`go tool provider-sdk verify --release
+   --version X.Y.Z`). A pre-release (`vX.Y.Z-rc1`) needs its own bump commit too.
+
 ## Troubleshooting
 
 ```bash
