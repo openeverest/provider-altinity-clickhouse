@@ -12,7 +12,7 @@ on:
           OpenEverest core chart version to install (pre-release tags are not
           picked up by Helm's "latest" resolution, so pin one explicitly).
         required: false
-        default: "2.0.0-dev.4"
+        default: "2.0.0-alpha.2"
   pull_request:
   push:
     branches: [main]
@@ -25,11 +25,15 @@ permissions:
   contents: read
 
 env:
-  OPENEVEREST_VERSION: ${{ github.event.inputs.openeverest_version || '2.0.0-dev.4' }}
-  # Until the next core release, run core main instead of OPENEVEREST_VERSION:
-  # the openeverest/helm-charts chart at this ref and the image core's CI
+  # The core release go.mod requires; keep it an exact version and move it
+  # together with go.mod.
+  OPENEVEREST_VERSION: ${{ github.event.inputs.openeverest_version || '2.0.0-alpha.2' }}
+  # While go.mod requires a commit of core main whose contract has changed
+  # since the last release, no released core serves the provider: set this to
+  # run core main instead of OPENEVEREST_VERSION, i.e. the
+  # openeverest/helm-charts chart at this ref and the image core's CI
   # publishes from main. Empty installs the released OPENEVEREST_VERSION.
-  OPENEVEREST_CHARTS_REF: main
+  OPENEVEREST_CHARTS_REF: ""
   OPENEVEREST_MAIN_IMAGE: ghcr.io/openeverest/openeverest-dev:0.0.0
 
 jobs:
@@ -45,7 +49,7 @@ jobs:
       # provider-upgrade starts from the last published provider release, which
       # writes Instance phases the current Instance CRD rejects, so it cannot
       # pass until a release built on the fact-based status is published.
-      # Run it again then, and drop the CRD step below with it.
+      # Run it again then.
       - id: list
         run: |
           echo "cases=$(find test/integration/cases -mindepth 1 -maxdepth 1 -type d -printf '%f\n' \
@@ -148,20 +152,6 @@ jobs:
         run: tilt ci -f dev/Tiltfile
         env:
           INSTALL_OPENEVEREST: "true"
-
-      # The released core chart predates the Instance status the provider
-      # reports (a phase of Pending, Provisioned or Terminating, plus
-      # conditions), and its Instance CRD rejects it. Until a core release
-      # carries it, apply the CRD of the helm-charts commit that introduced it.
-      # The chart at OPENEVEREST_CHARTS_REF already carries it.
-      - name: Apply the current Instance CRD
-        if: env.OPENEVEREST_CHARTS_REF == ''
-        run: |
-          kubectl apply --server-side --force-conflicts -f \
-            "https://raw.githubusercontent.com/openeverest/helm-charts/${HELM_CHARTS_INSTANCE_CRD_REF}/charts/everest/charts/everest-crds/templates/apiextensions.k8s.io_v1_customresourcedefinition_instances.core.openeverest.io.yaml"
-          kubectl wait --for=condition=Established crd/instances.core.openeverest.io --timeout=60s
-        env:
-          HELM_CHARTS_INSTANCE_CRD_REF: 49293e64fa626052d89f54ad7c3c6aae3f76fddc
 
       - name: Run integration case (chainsaw)
         run: make test-integration INTEGRATION_CASES=test/integration/cases/${{ matrix.case }}
