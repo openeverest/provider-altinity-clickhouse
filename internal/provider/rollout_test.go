@@ -177,7 +177,9 @@ func TestRolloutHoldsProviderInitiatedChange(t *testing.T) {
 	pending := c.GetPendingMaintenance()
 	require.Len(t, pending, 1)
 	assert.Equal(t, controller.MaintenanceRollingRestart, pending[0].Severity)
-	assert.True(t, strings.HasPrefix(pending[0].ApprovalToken, "provider-0.1.0-"), pending[0].ApprovalToken)
+	release := testProvider(t).Spec.Release
+	require.NotNil(t, release)
+	assert.True(t, strings.HasPrefix(pending[0].ApprovalToken, "provider-"+release.Version+"-"), pending[0].ApprovalToken)
 	// Nothing was applied, so the record still describes the deployed CHI.
 	assert.Equal(t, state.Data["chi.spec"], rolloutState(t, c).Data["chi.spec"])
 }
