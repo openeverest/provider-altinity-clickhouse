@@ -599,7 +599,12 @@ func buildCHKWired(c *controller.Context, wiring keeperWiring) (*chkv1.ClickHous
 
 	podSpec := corev1.PodSpec{Containers: []corev1.Container{container}}
 	engine := c.Instance().Spec.Components[common.ComponentEngine]
-	applyKeeperSchedulingPolicy(&podSpec, engine.SchedulingPolicy, map[string]string{common.LabelCHKName: keeperCRName(c.Name())})
+	applyKeeperSchedulingPolicy(
+		&podSpec,
+		engine.SchedulingPolicy,
+		keeper.SchedulingPolicy,
+		map[string]string{common.LabelCHKName: keeperCRName(c.Name())},
+	)
 
 	pvcSpec := corev1.PersistentVolumeClaimSpec{
 		AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},

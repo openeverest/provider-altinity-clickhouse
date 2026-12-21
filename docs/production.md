@@ -13,10 +13,9 @@ The distinction is intentional:
   failure, upgrade, recovery, and observability expectations.
 
 The provider does not reject a valid Instance merely because it is outside the
-production profile. The readiness work in
-[#121](https://github.com/openeverest/provider-altinity-clickhouse/issues/121)
-will report the relevant tradeoffs as warnings so users can deliberately
-choose a different availability or recovery model.
+production profile. OpenEverest reports the relevant tradeoffs as warning
+Events and admission warnings so users can deliberately choose a different
+availability or recovery model.
 
 Track the remaining GA work in
 [#121](https://github.com/openeverest/provider-altinity-clickhouse/issues/121).
@@ -37,9 +36,11 @@ The intended production profile is:
 | Monitoring | A monitoring destination for ClickHouse; Keeper monitoring is a GA requirement but is not available yet |
 | Recovery | A tested S3-compatible backup storage and restore procedure; current support is limited as described below |
 
-The planned production preset will follow the cluster-level parts of this
+The `clickhouse-production` preset follows the cluster-level parts of this
 profile. Backup and monitoring destinations are namespace-scoped and must be
 added for each Instance because a cluster preset cannot safely reference them.
+An Instance created from the preset therefore still warns until those
+dependencies are configured.
 
 ## Valid but not production-recommended
 

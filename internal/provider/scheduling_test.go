@@ -106,6 +106,35 @@ func TestBuildCHKFollowsEngineNodePlacement(t *testing.T) {
 	assert.Nil(t, spec.TopologySpreadConstraints)
 }
 
+func TestBuildCHKAppliesKeeperSchedulingPolicy(t *testing.T) {
+	enginePolicy := &commonv1alpha1.SchedulingPolicy{
+		NodeSelector: map[string]string{"node-role": "db"},
+		Tolerations:  []corev1.Toleration{{Key: "dedicated", Effect: corev1.TaintEffectNoSchedule}},
+	}
+	spread := []corev1.TopologySpreadConstraint{{
+		MaxSkew: 1, TopologyKey: corev1.LabelHostname, WhenUnsatisfiable: corev1.DoNotSchedule,
+	}}
+
+	instance := newTestInstance("db", "ns", "")
+	engine := instance.Spec.Components[common.ComponentEngine]
+	engine.SchedulingPolicy = enginePolicy
+	instance.Spec.Components[common.ComponentEngine] = engine
+	keeper := instance.Spec.Components[common.ComponentKeeper]
+	keeper.SchedulingPolicy = &commonv1alpha1.SchedulingPolicy{TopologySpreadConstraints: &spread}
+	instance.Spec.Components[common.ComponentKeeper] = keeper
+
+	chk, err := buildCHK(newTestContext(t, instance))
+	require.NoError(t, err)
+	spec := chk.Spec.Templates.PodTemplates[0].Spec
+
+	assert.Equal(t, enginePolicy.NodeSelector, spec.NodeSelector)
+	assert.Equal(t, enginePolicy.Tolerations, spec.Tolerations)
+	require.Len(t, spec.TopologySpreadConstraints, 1)
+	assert.Equal(t, corev1.DoNotSchedule, spec.TopologySpreadConstraints[0].WhenUnsatisfiable)
+	assert.Equal(t, map[string]string{common.LabelCHKName: "db-keeper"},
+		spec.TopologySpreadConstraints[0].LabelSelector.MatchLabels)
+}
+
 func assertDefaultAntiAffinity(t *testing.T, affinity *corev1.Affinity, podLabels map[string]string) {
 	t.Helper()
 	require.NotNil(t, affinity)

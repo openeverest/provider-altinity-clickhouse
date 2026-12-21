@@ -144,11 +144,13 @@ helm install provider-altinity-clickhouse \
   it: `kubectl` prints a warning, and the `Instance` reports it once created. Changes checked
   against the running cluster, such as volume sizes, are also admitted with a warning, and
   block the `Instance` until they are reverted.
-- The chart installs a `ClusterInstancePreset` per topology as a starting point:
+- The chart installs `ClusterInstancePreset` starting points:
   `clickhouse-standalone` (1 CPU, 4Gi, 25Gi) and `clickhouse-replicated` (one shard of 2
-  replicas with 2 CPU, 8Gi, 50Gi each, and 3 Keeper nodes with 1 CPU, 1Gi, 10Gi). The
-  production profile and its deliberate non-blocking distinction from valid
-  test/experimental configurations are documented in the
+  replicas with 2 CPU, 8Gi, 50Gi each, and 3 Keeper nodes with 1 CPU, 1Gi, 10Gi), plus
+  `clickhouse-production` with 3 replicas per shard, required node spread for ClickHouse
+  and Keeper, preferred zone spread, and `requireTLS`. The production profile and its
+  deliberate non-blocking distinction from valid test/experimental configurations are
+  documented in the
   [production contract](docs/production.md). Change or disable the presets, or add your own, under
   `presets` in the chart values; `provider.shortName` prefixes their names. Presets pin
   the provider's default [version](#versions) bundle, which a provider upgrade moves with

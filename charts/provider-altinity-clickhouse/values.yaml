@@ -168,6 +168,52 @@ presets:
               memory: 1Gi
           storage:
             size: 10Gi
+  - name: production
+    enabled: true
+    spec:
+      version: "26.8"
+      parameters:
+        tls:
+          mode: requireTLS
+      topology:
+        type: replicated
+        parameters:
+          numShards: 1
+      components:
+        engine:
+          type: clickhouse
+          replicas: 3
+          resources:
+            limits:
+              cpu: "2"
+              memory: 8Gi
+          storage:
+            size: 50Gi
+          schedulingPolicy:
+            topologySpreadConstraints:
+              - maxSkew: 1
+                topologyKey: kubernetes.io/hostname
+                whenUnsatisfiable: DoNotSchedule
+              - maxSkew: 1
+                topologyKey: topology.kubernetes.io/zone
+                whenUnsatisfiable: ScheduleAnyway
+        keeper:
+          type: clickhouse-keeper
+          replicas: 3
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          storage:
+            size: 10Gi
+          schedulingPolicy:
+            topologySpreadConstraints:
+              - maxSkew: 1
+                topologyKey: kubernetes.io/hostname
+                whenUnsatisfiable: DoNotSchedule
+              - maxSkew: 1
+                topologyKey: topology.kubernetes.io/zone
+                whenUnsatisfiable: ScheduleAnyway
 
 # -- Additional environment variables to set on the provider container
 extraEnv: []
