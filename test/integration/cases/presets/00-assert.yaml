@@ -32,3 +32,39 @@ spec:
     keeper:
       storage:
         size: 10Gi
+---
+apiVersion: core.openeverest.io/v1alpha1
+kind: ClusterInstancePreset
+metadata:
+  name: clickhouse-production
+  labels:
+    app.kubernetes.io/component: preset
+spec:
+  providerRef:
+    name: altinity-clickhouse
+  parameters:
+    tls:
+      mode: requireTLS
+  topology:
+    type: replicated
+  components:
+    engine:
+      replicas: 3
+      schedulingPolicy:
+        topologySpreadConstraints:
+          - maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: DoNotSchedule
+          - maxSkew: 1
+            topologyKey: topology.kubernetes.io/zone
+            whenUnsatisfiable: ScheduleAnyway
+    keeper:
+      replicas: 3
+      schedulingPolicy:
+        topologySpreadConstraints:
+          - maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: DoNotSchedule
+          - maxSkew: 1
+            topologyKey: topology.kubernetes.io/zone
+            whenUnsatisfiable: ScheduleAnyway

@@ -97,3 +97,23 @@ func TestChartPresetsAreValidInstances(t *testing.T) {
 		assert.True(t, topologies[topology], "no preset for the %s topology", topology)
 	}
 }
+
+func TestProductionPresetUsesProductionPlacementAndTLS(t *testing.T) {
+	t.Parallel()
+	preset := chartPresets(t)["clickhouse-production"]
+	require.NotNil(t, preset)
+
+	engine := preset.Spec.Components[common.ComponentEngine]
+	require.NotNil(t, engine.Replicas)
+	assert.Equal(t, int32(3), *engine.Replicas)
+	assert.True(t, requiresNodeSpread(engine.SchedulingPolicy))
+
+	keeper := preset.Spec.Components[common.ComponentKeeper]
+	require.NotNil(t, keeper.Replicas)
+	assert.Equal(t, int32(common.KeeperReplicas), *keeper.Replicas)
+	assert.True(t, requiresNodeSpread(keeper.SchedulingPolicy))
+
+	tls, err := instanceTLS(preset)
+	require.NoError(t, err)
+	assert.Equal(t, "requireTLS", string(tls.Mode))
+}

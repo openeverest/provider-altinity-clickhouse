@@ -47,22 +47,44 @@ func applySchedulingPolicy(spec *corev1.PodSpec, policy *commonv1alpha1.Scheduli
 	}
 }
 
-// applyKeeperSchedulingPolicy places the Keeper pods. Keeper has no scheduling
-// policy of its own, so it follows the engine onto the same nodes (scheduler,
-// node selector, tolerations and node affinity) while always spreading its own
-// pods: the engine's pod (anti-)affinity terms select engine pods and do not
-// carry over.
-func applyKeeperSchedulingPolicy(spec *corev1.PodSpec, enginePolicy *commonv1alpha1.SchedulingPolicy, podLabels map[string]string) {
+// applyKeeperSchedulingPolicy places the Keeper pods. The Keeper component can
+// add its own spread and affinity while retaining the engine's scheduler,
+// node selector, tolerations and node affinity unless it overrides them.
+func applyKeeperSchedulingPolicy(
+	spec *corev1.PodSpec,
+	enginePolicy, keeperPolicy *commonv1alpha1.SchedulingPolicy,
+	podLabels map[string]string,
+) {
 	spec.Affinity = defaultAffinity(podLabels)
-	if enginePolicy == nil {
+	if enginePolicy != nil {
+		spec.SchedulerName = enginePolicy.SchedulerName
+		spec.NodeSelector = enginePolicy.NodeSelector
+		spec.Tolerations = enginePolicy.Tolerations
+		if enginePolicy.Affinity != nil && enginePolicy.Affinity.NodeAffinity != nil {
+			spec.Affinity.NodeAffinity = enginePolicy.Affinity.NodeAffinity.DeepCopy()
+		}
+	}
+	if keeperPolicy == nil {
 		return
 	}
-	spec.SchedulerName = enginePolicy.SchedulerName
-	spec.NodeSelector = enginePolicy.NodeSelector
-	spec.Tolerations = enginePolicy.Tolerations
-	if enginePolicy.Affinity != nil && enginePolicy.Affinity.NodeAffinity != nil {
-		spec.Affinity.NodeAffinity = enginePolicy.Affinity.NodeAffinity.DeepCopy()
+	spec.TopologySpreadConstraints = controller.TopologySpreadConstraints(keeperPolicy, podLabels)
+	if keeperPolicy.SchedulerName != "" {
+		spec.SchedulerName = keeperPolicy.SchedulerName
 	}
+	if keeperPolicy.NodeSelector != nil {
+		spec.NodeSelector = keeperPolicy.NodeSelector
+	}
+	if keeperPolicy.Tolerations != nil {
+		spec.Tolerations = keeperPolicy.Tolerations
+	}
+	if keeperPolicy.Affinity == nil {
+		return
+	}
+	affinity := keeperPolicy.Affinity.DeepCopy()
+	if affinity.NodeAffinity == nil && spec.Affinity != nil && spec.Affinity.NodeAffinity != nil {
+		affinity.NodeAffinity = spec.Affinity.NodeAffinity.DeepCopy()
+	}
+	spec.Affinity = affinity
 }
 
 // defaultAffinity prefers placing pods matching podLabels on distinct nodes

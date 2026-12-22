@@ -4,11 +4,11 @@ metadata:
   name: presets
 spec:
   description: |
-    The chart installs a ClusterInstancePreset per topology. Every preset is
-    admitted as an Instance spec (server-side dry run, so the provider's
-    admission webhook checks it), and an Instance created from the standalone
-    preset becomes Ready. The replicated preset is only dry-run: its 2 x 2 CPU
-    engine and 3 Keeper nodes do not fit a CI runner.
+    The chart installs a ClusterInstancePreset per topology and a production
+    replicated preset. Every preset is admitted as an Instance spec
+    (server-side dry run, so the provider's admission webhook checks it), and
+    an Instance created from the standalone preset becomes Ready. The
+    replicated presets are only dry-run because they require several nodes.
   catch:
     - script:
         content: kubectl get clusterinstancepresets -o yaml; kubectl -n $NAMESPACE get instance,chi -o yaml
@@ -25,7 +25,7 @@ spec:
         - script:
             content: |
               set -eu
-              for preset in clickhouse-standalone clickhouse-replicated; do
+              for preset in clickhouse-standalone clickhouse-replicated clickhouse-production; do
                 kubectl get clusterinstancepreset "$preset" -o json \
                   | jq --arg p "$preset" '{
                       apiVersion: "core.openeverest.io/v1alpha1",

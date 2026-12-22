@@ -102,11 +102,11 @@ without a selector, so the provider scopes it to the engine pods' labels.
 
 ### `presets`
 
-Asserts the chart installs the `clickhouse-standalone` and
-`clickhouse-replicated` `ClusterInstancePreset`s, that both are admitted as
-Instance specs (server-side dry run through the provider's admission webhook),
-and that an Instance created from the standalone preset becomes `Ready`. The
-replicated preset is only dry-run: its resources do not fit a CI runner.
+Asserts the chart installs the standalone, general replicated, and production
+`ClusterInstancePreset`s; that all are admitted as Instance specs (server-side
+dry run through the provider's admission webhook); and that an Instance
+created from the standalone preset becomes `Ready`. The replicated presets
+are only dry-run because they require several nodes.
 
 ### `monitoring`
 

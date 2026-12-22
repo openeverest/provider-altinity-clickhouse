@@ -79,7 +79,10 @@ func (p *Provider) Validate(in controller.ValidationInput) controller.Validation
 	errs = append(errs, validateTLS(in.Instance)...)
 	errs = append(errs, validateKeeper(in.Instance)...)
 	errs = append(errs, validateTransitions(&in.Provider.Spec, in.Instance, in.Old)...)
-	return controller.ValidationResult{Errors: errs}
+	return controller.ValidationResult{
+		Errors:   errs,
+		Warnings: productionReadinessWarnings(in.Instance),
+	}
 }
 
 // ValidateReferences checks the rules that read other objects: the
