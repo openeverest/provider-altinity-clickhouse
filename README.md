@@ -3,7 +3,9 @@
 > [!WARNING]
 > **Pre-alpha.** OpenEverest v2 and this provider are under active development. CRD schemas,
 > chart values and defaults change frequently, including in breaking ways, and there is no
-> supported upgrade path between versions yet. Not for production use.
+> production support guarantee yet. See the [production contract](docs/production.md) for
+> the recommended profile, supported limitations, and explicit distinction between valid
+> and production-recommended configurations.
 
 <!-- Remove the pre-alpha banner and the status badge at v2 GA. -->
 
@@ -61,6 +63,11 @@ Each chart also names the OpenEverest it is built for, in the `openeverest.io/co
 annotation of its `Chart.yaml`, which `make generate` writes. A Helm install on an OpenEverest
 that does not serve that version fails, and a build applied any other way waits, unready,
 until OpenEverest serves it; see [Installation](#installation).
+
+Compatibility describes whether the components can run together. It is not a production
+support claim. The [production contract](docs/production.md) defines the intended production
+profile, valid non-production configurations, upgrade boundaries, backup limits, and the
+remaining GA acceptance gates.
 
 ## Capabilities
 
@@ -137,10 +144,12 @@ helm install provider-altinity-clickhouse \
   it: `kubectl` prints a warning, and the `Instance` reports it once created. Changes checked
   against the running cluster, such as volume sizes, are also admitted with a warning, and
   block the `Instance` until they are reverted.
-- The chart installs a `ClusterInstancePreset` per topology, the starting points the UI
-  offers when you create an Instance in any namespace: `clickhouse-standalone` (1 CPU, 4Gi,
-  25Gi) and `clickhouse-replicated` (one shard of 2 replicas with 2 CPU, 8Gi, 50Gi each, and
-  3 Keeper nodes with 1 CPU, 1Gi, 10Gi). Change or disable them, or add your own, under
+- The chart installs a `ClusterInstancePreset` per topology as a starting point:
+  `clickhouse-standalone` (1 CPU, 4Gi, 25Gi) and `clickhouse-replicated` (one shard of 2
+  replicas with 2 CPU, 8Gi, 50Gi each, and 3 Keeper nodes with 1 CPU, 1Gi, 10Gi). The
+  production profile and its deliberate non-blocking distinction from valid
+  test/experimental configurations are documented in the
+  [production contract](docs/production.md). Change or disable the presets, or add your own, under
   `presets` in the chart values; `provider.shortName` prefixes their names. Presets pin
   the provider's default [version](#versions) bundle, which a provider upgrade moves with
   the catalog, and reference no namespaced objects.
@@ -195,6 +204,11 @@ Instances on [deprecated](#versions) versions only produce a warning. When the
 upgrade is blocked, the Job stays behind and its log
 (`kubectl logs -n everest-system job/provider-altinity-clickhouse-preflight`) lists
 what it found. Set `upgradePreflight.enabled=false` to skip the check.
+
+Upgrade paths outside the checked compatibility matrix are unsupported even when the
+chart accepts them. The operator can leave earlier hosts on the previous version if a
+later host fails, so the provider does not promise cluster-wide rollback; see the
+[production contract](docs/production.md#upgrade-contract).
 
 After the upgrade, a running cluster the new release would render differently is not
 restarted on its own: the change waits for [maintenance approval](#maintenance-approval).
@@ -716,6 +730,12 @@ required. It supports `ReplicatedMergeTree` and the other replicated table engin
 ClickHouse references the Keeper by name; the operator resolves it to each Keeper host's
 ready-only client Service, so ClickHouse never connects to a Keeper node that is still
 joining the quorum.
+
+This topology is the basis for the production profile, but a topology alone is not a
+production guarantee. See the [production contract](docs/production.md) for the intended
+replica count, placement, TLS, monitoring, recovery, and failure-testing requirements.
+Standalone and lower-availability replicated layouts remain valid for development and other
+workloads that accept those tradeoffs.
 
 A running `standalone` Instance can switch to `replicated` through the API (the UI
 fixes the topology at creation): set `spec.topology.type: replicated` and at least 2
