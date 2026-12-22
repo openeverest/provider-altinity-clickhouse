@@ -1,0 +1,37 @@
+---
+# Three-node production-profile test cluster. Unlike the fast PR cluster, the
+# embedded network-policy controller is enabled and each worker is a separate
+# scheduling/failure domain.
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: provider-altinity-clickhouse
+servers: 1
+agents: 3
+image: rancher/k3s:v1.33.2-k3s1
+registries:
+  create:
+    name: k3d-registry
+    host: "0.0.0.0"
+    hostPort: "5000"
+options:
+  k3d:
+    wait: true
+    disableLoadbalancer: true
+  k3s:
+    extraArgs:
+      - arg: "--disable=traefik,metrics-server,servicelb"
+        nodeFilters:
+          - server:*
+      - arg: "--node-taint=provider.openeverest.io/control-plane=true:NoSchedule"
+        nodeFilters:
+          - server:*
+      - arg: "--node-label=topology.kubernetes.io/zone=zone-a"
+        nodeFilters:
+          - agent:0
+      - arg: "--node-label=topology.kubernetes.io/zone=zone-b"
+        nodeFilters:
+          - agent:1
+      - arg: "--node-label=topology.kubernetes.io/zone=zone-c"
+        nodeFilters:
+          - agent:2

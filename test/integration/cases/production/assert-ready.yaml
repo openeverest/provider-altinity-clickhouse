@@ -1,0 +1,70 @@
+apiVersion: clickhouse.altinity.com/v1
+kind: ClickHouseInstallation
+metadata:
+  name: itest-ch-production
+  namespace: default
+spec:
+  configuration:
+    clusters:
+      - layout:
+          replicasCount: 3
+        secure: "True"
+  templates:
+    podTemplates:
+      - spec:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: DoNotSchedule
+            - maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: ScheduleAnyway
+status:
+  status: Completed
+---
+apiVersion: clickhouse-keeper.altinity.com/v1
+kind: ClickHouseKeeperInstallation
+metadata:
+  name: itest-ch-production-keeper
+  namespace: default
+spec:
+  configuration:
+    clusters:
+      - layout:
+          replicasCount: 3
+        secure: "True"
+  templates:
+    podTemplates:
+      - spec:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: DoNotSchedule
+            - maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: ScheduleAnyway
+status:
+  status: Completed
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: itest-ch-production-plaintext
+  namespace: default
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: itest-ch-production-keeper-access
+  namespace: default
+---
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: itest-ch-production
+  namespace: default
+status:
+  phase: Provisioned
+  (conditions[?type == 'Ready'].status | [0]): "True"
+  (components[?name == 'engine'].desiredReplicas | [0]): 3
+  (components[?name == 'keeper'].desiredReplicas | [0]): 3

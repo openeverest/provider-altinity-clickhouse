@@ -105,6 +105,44 @@ OPENEVEREST_IMAGE=ghcr.io/openeverest/openeverest-dev:0.0.0 \
 
 The integration workflow does the same while `OPENEVEREST_CHARTS_REF` is set.
 
+## Production-profile testing
+
+The production profile has a portable test case that expects at least three
+Ready nodes and an enforcing NetworkPolicy controller. It verifies the
+`clickhouse-production` preset's hard node spread, Keeper quorum, TLS, secure
+client access, three-replica replication, and actual plaintext denial.
+
+Run it locally on a three-worker k3d cluster:
+
+```bash
+make k3d-production-cluster-up
+tilt ci -f dev/Tiltfile
+make test-production
+```
+
+The same test can run on an existing managed or physical cluster without
+creating a new test abstraction:
+
+```bash
+K8S_CONTEXT=my-test-cluster \
+OPERATOR_RUN_AS_USER=65534 \
+OPERATOR_RUN_AS_GROUP=65534 \
+  tilt ci -f dev/Tiltfile
+make test-production
+```
+
+Set `DOCKER_REGISTRY_URL` when the provider image must be pushed to a registry
+the external cluster can pull from. The numeric operator ID is optional on
+platforms that assign IDs through an SCC; use the values the external cluster
+requires. The test lowers only CPU, memory, and PVC sizes for constrained
+execution;
+it keeps the production preset's replica counts, topology spread, TLS mode, and
+NetworkPolicy assumptions unchanged.
+
+The GitHub workflow runs the k3d variant on `main`, on a nightly schedule, and
+on manual dispatch. The regular integration workflow stays single-node and
+fast.
+
 ## Backup and restore testing
 
 The `backup` integration case installs an S3 mock itself and exercises the

@@ -1,0 +1,111 @@
+---
+name: Production profile
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * *"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+
+permissions:
+  contents: read
+
+env:
+  OPENEVEREST_VERSION: 2.0.0-alpha.2
+  OPENEVEREST_CHARTS_REF: ""
+  OPENEVEREST_MAIN_IMAGE: ghcr.io/openeverest/openeverest-dev:0.0.0
+
+jobs:
+  production:
+    name: Production profile
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+
+      - name: Install k3d
+        run: |
+          curl -s https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh \
+            | TAG=v5.8.3 bash
+          k3d version
+
+      - name: Install Tilt
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/tilt-dev/tilt/master/scripts/install.sh \
+            | bash
+          tilt version
+
+      - name: Install chainsaw
+        run: |
+          go install github.com/kyverno/chainsaw@v0.2.15
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Tune kernel networking
+        run: |
+          sudo sysctl -w fs.inotify.max_user_instances=8192
+          sudo sysctl -w fs.inotify.max_user_watches=524288
+          sudo modprobe br_netfilter
+          sudo sysctl -w net.bridge.bridge-nf-call-iptables=1 net.bridge.bridge-nf-call-ip6tables=1
+
+      - name: Create production test cluster
+        run: make k3d-production-cluster-up
+
+      - name: Check cluster DNS and worker topology
+        run: |
+          kubectl -n kube-system rollout status deploy/coredns --timeout=180s
+          ready=$(kubectl get nodes -o json \
+            | jq '[.items[] | select(any(.status.conditions[]; .type == "Ready" and .status == "True"))] | length')
+          test "$ready" -ge 4
+          kubectl get nodes -L topology.kubernetes.io/zone
+
+      - name: Check out the OpenEverest core chart
+        if: env.OPENEVEREST_CHARTS_REF != ''
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: openeverest/helm-charts
+          ref: ${{ env.OPENEVEREST_CHARTS_REF }}
+          path: _helm-charts
+          persist-credentials: false
+
+      - name: Use the core chart and the core main image
+        if: env.OPENEVEREST_CHARTS_REF != ''
+        run: |
+          helm repo add percona https://percona.github.io/percona-helm-charts
+          helm dependency build _helm-charts/charts/everest
+          echo "OPENEVEREST_CHART_DIR=$GITHUB_WORKSPACE/_helm-charts/charts/everest" >> "$GITHUB_ENV"
+          echo "OPENEVEREST_IMAGE=$OPENEVEREST_MAIN_IMAGE" >> "$GITHUB_ENV"
+
+      - name: Bring up OpenEverest core and provider
+        run: tilt ci -f dev/Tiltfile
+        env:
+          INSTALL_OPENEVEREST: "true"
+          OPERATOR_RUN_AS_USER: "65534"
+          OPERATOR_RUN_AS_GROUP: "65534"
+
+      - name: Run production profile case
+        run: make test-production
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get nodes -o wide || true
+          kubectl get pods -A -o wide || true
+          kubectl get instances,chi,chk,networkpolicies -A -o yaml || true
+          kubectl logs -n default -l app.kubernetes.io/name=provider-altinity-clickhouse --tail=300 || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -100 || true
+
+      - name: Tear down production test cluster
+        if: always()
+        run: make k3d-production-cluster-down || true

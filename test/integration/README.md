@@ -108,6 +108,15 @@ dry run through the provider's admission webhook); and that an Instance
 created from the standalone preset becomes `Ready`. The replicated presets
 are only dry-run because they require several nodes.
 
+### `production`
+
+Runs separately from the regular single-node matrix. It requires at least
+three nodes with NetworkPolicy enforcement, creates an Instance from the
+`clickhouse-production` preset, and verifies hard ClickHouse/Keeper node spread,
+Keeper quorum, three-way replication, secure client access, and actual
+plaintext denial. The case is portable between the three-worker k3d fixture and
+an existing external cluster.
+
 ### `monitoring`
 
 Claims a test `MonitoringClass` that requires metrics by hand (no extension runs),
