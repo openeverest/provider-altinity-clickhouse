@@ -76,6 +76,13 @@ openeverest_chart_dir = os.getenv('OPENEVEREST_CHART_DIR', '')
 # ghcr.io/openeverest/openeverest-dev:0.0.0, built from core main (amd64 only).
 openeverest_image = os.getenv('OPENEVEREST_IMAGE', '')
 
+# Optional numeric user/group for the bundled operator, metrics exporter and
+# CRD hook. Leave empty on OpenShift so the SCC assigns IDs from the namespace
+# range. Set to 65534 on clusters whose kubelet verifies runAsNonRoot against
+# the image's root user.
+operator_run_as_user = os.getenv('OPERATOR_RUN_AS_USER', '')
+operator_run_as_group = os.getenv('OPERATOR_RUN_AS_GROUP', '')
+
 # Namespaces.
 everest_namespace = os.getenv('EVEREST_NAMESPACE', 'everest-system')
 provider_namespace = os.getenv('PROVIDER_NAMESPACE', 'default')
@@ -263,18 +270,32 @@ if install_openeverest:
 if install_cert_manager:
     provider_resource_deps = provider_resource_deps + ['cert-manager']
 
+provider_flags = [
+    '--create-namespace',
+    '--set', 'image.pullPolicy=IfNotPresent',
+    '--set', 'securityContext.readOnlyRootFilesystem=false',
+    # Every chart edit re-runs `helm upgrade`; the preflight hook would
+    # run the live-update image as a one-off Job each time.
+    '--set', 'upgradePreflight.enabled=false',
+]
+if operator_run_as_user:
+    provider_flags = provider_flags + [
+        '--set', 'operator.podSecurityContext.runAsNonRoot=true',
+        '--set', 'operator.podSecurityContext.runAsUser={0}'.format(operator_run_as_user),
+        '--set', 'operator.crdHook.podSecurityContext.runAsNonRoot=true',
+        '--set', 'operator.crdHook.podSecurityContext.runAsUser={0}'.format(operator_run_as_user),
+    ]
+if operator_run_as_group:
+    provider_flags = provider_flags + [
+        '--set', 'operator.podSecurityContext.runAsGroup={0}'.format(operator_run_as_group),
+        '--set', 'operator.crdHook.podSecurityContext.runAsGroup={0}'.format(operator_run_as_group),
+    ]
+
 helm_resource(
     'provider-altinity-clickhouse',
     chart_dir,
     namespace=provider_namespace,
-    flags=[
-        '--create-namespace',
-        '--set', 'image.pullPolicy=IfNotPresent',
-        '--set', 'securityContext.readOnlyRootFilesystem=false',
-        # Every chart edit re-runs `helm upgrade`; the preflight hook would
-        # run the live-update image as a one-off Job each time.
-        '--set', 'upgradePreflight.enabled=false',
-    ],
+    flags=provider_flags,
     image_deps=[provider_image],
     image_keys=[('image.repository', 'image.tag')],
     resource_deps=provider_resource_deps,

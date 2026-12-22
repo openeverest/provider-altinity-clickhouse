@@ -1,0 +1,69 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: production
+spec:
+  description: |
+    Exercise the production preset on a cluster with at least three nodes:
+    create a three-replica ClickHouse installation with three Keeper nodes,
+    prove both components use hard node spread, verify Keeper and ClickHouse
+    replication, and prove a real NetworkPolicy controller blocks plaintext
+    access from an unrelated pod while secure access works.
+  timeouts:
+    apply: 1m
+    assert: 15m
+    exec: 20m
+    cleanup: 5m
+  catch:
+    - script:
+        content: kubectl get nodes,instances,chi,chk,pods,pvc,networkpolicies -A -o wide
+    - script:
+        content: kubectl logs -n default -l app.kubernetes.io/name=provider-altinity-clickhouse --tail=200
+  steps:
+    - name: provision-production-profile
+      try:
+        - script:
+            content: sh ./create-instance.sh
+        - assert:
+            file: assert-ready.yaml
+    - name: verify-production-profile
+      try:
+        - script:
+            timeout: 10m
+            content: sh ./verify.sh
+      finally:
+        - command:
+            entrypoint: kubectl
+            args: [delete, pod, production-policy-probe, -n, default, --ignore-not-found, --wait=false]
+        - command:
+            entrypoint: kubectl
+            args:
+              - delete
+              - instances.core.openeverest.io
+              - itest-ch-production
+              - -n
+              - default
+              - --ignore-not-found
+              - --wait=false
+        - command:
+            entrypoint: kubectl
+            args:
+              - delete
+              - pvc
+              - -n
+              - default
+              - -l
+              - clickhouse.altinity.com/chi=itest-ch-production
+              - --ignore-not-found
+              - --wait=false
+        - command:
+            entrypoint: kubectl
+            args:
+              - delete
+              - pvc
+              - -n
+              - default
+              - -l
+              - clickhouse-keeper.altinity.com/chk=itest-ch-production-keeper
+              - --ignore-not-found
+              - --wait=false

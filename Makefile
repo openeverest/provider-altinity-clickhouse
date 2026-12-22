@@ -29,6 +29,7 @@ INTEGRATION_CASES ?= test/integration/cases
 
 # k3d cluster config; CI uses the single-node dev/k3d_config.ci.yaml.
 K3D_CONFIG ?= ./dev/k3d_config.yaml
+K3D_PRODUCTION_CONFIG ?= ./dev/k3d_config.production.yaml
 
 # Extra k3d cluster create flags, overriding $(K3D_CONFIG).
 K3D_FLAGS ?=
@@ -130,6 +131,10 @@ helm-template: ## Render Helm chart templates locally (dry-run).
 test-integration: ## Run integration tests (chainsaw) against a running cluster.
 	chainsaw test $(INTEGRATION_CASES) --config test/integration/chainsaw-config.yaml
 
+.PHONY: test-production
+test-production: ## Run the portable multi-node production-profile test against the current cluster.
+	chainsaw test test/integration/cases/production --config test/integration/chainsaw-config.yaml
+
 ##@ Local Development Cluster
 
 .PHONY: k3d-cluster-up
@@ -144,6 +149,14 @@ k3d-cluster-down: ## Delete the local k3d cluster.
 
 .PHONY: k3d-cluster-reset
 k3d-cluster-reset: k3d-cluster-down k3d-cluster-up ## Reset the local k3d cluster.
+
+.PHONY: k3d-production-cluster-up
+k3d-production-cluster-up: ## Create a three-node k3d cluster with NetworkPolicy enforcement.
+	@$(MAKE) k3d-cluster-up K3D_CONFIG=$(K3D_PRODUCTION_CONFIG)
+
+.PHONY: k3d-production-cluster-down
+k3d-production-cluster-down: ## Delete the three-node production-profile k3d cluster.
+	@$(MAKE) k3d-cluster-down K3D_CONFIG=$(K3D_PRODUCTION_CONFIG)
 
 ##@ Tilt Development
 

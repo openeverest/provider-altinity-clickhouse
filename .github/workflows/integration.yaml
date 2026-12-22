@@ -53,7 +53,7 @@ jobs:
       - id: list
         run: |
           echo "cases=$(find test/integration/cases -mindepth 1 -maxdepth 1 -type d -printf '%f\n' \
-            | grep -vx provider-upgrade | sort | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+            | grep -vxE 'provider-upgrade|production' | sort | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
 
   integration:
     name: chainsaw (${{ matrix.case }})
