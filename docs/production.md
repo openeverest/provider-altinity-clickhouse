@@ -115,6 +115,43 @@ releases unless the compatibility matrix explicitly supports the hop.
 - Volume loss is not covered by replication. Replication can rebuild a
   replica only when another current replica still holds the required data.
 
+## Failures
+
+An Instance of the `clickhouse-production` preset (three ClickHouse replicas and
+three Keeper servers on different nodes) recovers by itself from the loss of:
+
+- a ClickHouse or a Keeper server;
+- a node, drained or lost;
+- the operator and the provider: ClickHouse goes on without them, and pods that
+  die come back;
+- the Keeper quorum, or all pods at once, when their volumes survive.
+
+These are tested nightly on every supported Kubernetes version, while a client
+writes. Typical pauses of writes were a few seconds for a ClickHouse server or a
+node, up to half a minute for Keeper servers, and a minute when everything died.
+No row the client saw committed was lost.
+
+Clients must retry: the inserts in flight fail when their server dies. Retry with
+the same block, which ClickHouse then writes once.
+
+Not covered: losing several nodes for good, and network partitions.
+
+**Losing the volume of a replica needs a repair by hand.** The replica comes back
+with an empty volume and without tables, the Instance is `Ready`, and the client
+Service sends it queries, which fail with `UNKNOWN_TABLE`. For every replicated
+table, with the lost replica's name as `system.replicas` or the pod name without
+its last `-0` gives it:
+
+```sql
+-- on a replica that has the table
+SELECT create_table_query FROM system.tables WHERE database = 'db' AND name = 'events' FORMAT TSVRaw;
+SYSTEM DROP REPLICA 'chi-<instance>-clickhouse-0-2' FROM TABLE db.events;
+-- on the replica that lost its volume: the query above, then it fetches the rows
+CREATE TABLE db.events ...
+```
+
+Tables that are not replicated lose the rows of that replica.
+
 ## Backup and restore
 
 The shipped BackupClass supports:

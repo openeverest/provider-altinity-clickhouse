@@ -27,7 +27,7 @@ make test-integration
 This runs `chainsaw test test/integration/cases --config test/integration/chainsaw-config.yaml`.
 Run a single case with `make test-integration INTEGRATION_CASES=test/integration/cases/<case>`;
 CI runs the cases this way, each in its own k3d cluster: most on every PR, and
-`production` and `upgrade-chain` nightly on every supported Kubernetes version.
+`production`, `upgrade-chain` and `failures` nightly on every supported Kubernetes version.
 Tests run in the fixed `default` namespace (matching how the dev stack installs
 the provider), not chainsaw's default ephemeral per-test namespace.
 
@@ -117,6 +117,25 @@ three nodes with NetworkPolicy enforcement, creates an Instance from the
 Keeper quorum, three-way replication, secure client access, and actual
 plaintext denial. The case is portable between the three-worker k3d fixture and
 an existing external cluster.
+
+### `failures`
+
+Runs in the production workflow, on at least three nodes. Creates an Instance
+from the `clickhouse-production` preset and takes parts of it down one after
+another, while a client inserts through the client Service:
+
+1. A ClickHouse server; every Keeper server in turn; two Keeper servers at once.
+2. A ClickHouse server while the operator and the provider are down, with a
+   change to the Instance that applies once they are back.
+3. A node drained for maintenance. The disruption budgets refuse to drain a
+   second one meanwhile.
+4. A lost node, when `NODE_STOP` and `NODE_START` name commands that stop and
+   start one (`docker stop` and `docker start` with k3d).
+5. Everything at once.
+
+The Instance recovers by itself each time. Inserts never stop for more than a
+minute, three without a Keeper quorum and ten after everything died. At the
+end every replica has every row the client saw committed, once.
 
 ### `monitoring`
 
