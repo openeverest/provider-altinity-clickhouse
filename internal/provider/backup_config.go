@@ -27,9 +27,11 @@ import (
 	chtypes "github.com/altinity/clickhouse-operator/pkg/apis/common/types"
 	chconfig "github.com/altinity/clickhouse-operator/pkg/model/chi/config"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/yaml"
 
 	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
@@ -289,6 +291,64 @@ func backupStorageConfigApplied(c *controller.Context, desired *backupStorageCon
 		config.S3.AccessKey == credentials.AccessKeyID, nil
 }
 
+// prepareBackupOperatorCredentials creates the Secret the operator would
+// generate for the backup sidecars, with their ClickHouse user, before the
+// operator creates any pod: clickhouse-backup reads its configuration once
+// when it starts, and tries to log in with that for good. The operator adds
+// the credentials of the sidecars' API to it.
+func prepareBackupOperatorCredentials(c *controller.Context) error {
+	desired, err := desiredBackupStorageConfig(c)
+	if err != nil || desired == nil {
+		return err
+	}
+	secret := &corev1.Secret{}
+	found, err := getOptional(c, secret, backupOperatorCredentialsSecretName(c.Name()))
+	if err != nil || found {
+		return err
+	}
+	password, err := generatePassword(common.AppUserPasswordBytes)
+	if err != nil {
+		return fmt.Errorf("generate the password of the backup user: %w", err)
+	}
+	instance := c.Instance()
+	secret = &corev1.Secret{
+		ObjectMeta: c.ObjectMeta(backupOperatorCredentialsSecretName(c.Name())),
+		Type:       corev1.SecretTypeOpaque,
+		Data: map[string][]byte{
+			chconfig.ClickHouseBackupSecretKeyClickHouseUsername: []byte(common.BackupUser),
+			chconfig.ClickHouseBackupSecretKeyClickHousePassword: []byte(password),
+		},
+	}
+	// Not as its controller, which is to be the CHI, see adoptBackupSecret.
+	if err := controllerutil.SetOwnerReference(instance, secret, c.Client().Scheme()); err != nil {
+		return fmt.Errorf("own the backup credentials: %w", err)
+	}
+	if err := c.Client().Create(c.Context(), secret); err != nil && !apierrors.IsAlreadyExists(err) {
+		return fmt.Errorf("create the backup credentials: %w", err)
+	}
+	return nil
+}
+
+// adoptBackupSecret makes the CHI the controller of a Secret the provider
+// created: the operator acts on changes and the deletion of its own only.
+func adoptBackupSecret(c *controller.Context, secret *corev1.Secret) error {
+	if metav1.GetControllerOf(secret) != nil {
+		return nil
+	}
+	chi := &chiv1.ClickHouseInstallation{}
+	if err := c.Get(chi, c.Name()); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	patch := client.MergeFrom(secret.DeepCopy())
+	if err := controllerutil.SetControllerReference(chi, secret, c.Client().Scheme()); err != nil {
+		return fmt.Errorf("make the ClickHouseInstallation own the backup credentials: %w", err)
+	}
+	if err := c.Client().Patch(c.Context(), secret, patch); err != nil {
+		return fmt.Errorf("make the ClickHouseInstallation own the backup credentials: %w", err)
+	}
+	return nil
+}
+
 // ensureBackupOperatorCredentials gives the backup sidecars a ClickHouse user
 // of their own, through the Secret the operator generates for them. The
 // operator creates the user and takes it over completely: it may log in from
@@ -309,7 +369,7 @@ func ensureBackupOperatorCredentials(c *controller.Context, replace bool) error 
 	}
 	username := string(generated.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername])
 	if username == common.BackupUser && len(generated.Data[chconfig.ClickHouseBackupSecretKeyClickHousePassword]) > 0 {
-		return nil
+		return adoptBackupSecret(c, generated)
 	}
 	if username != "" {
 		if !replace {

@@ -236,6 +236,9 @@ func (p *Provider) syncReplicated(c *controller.Context) error {
 // reports whether the operator has rolled it out. What follows the rollout,
 // removing the certificates of TLS turned off, waits until then.
 func applyCHI(c *controller.Context, gate *rolloutGate, chi *chiv1.ClickHouseInstallation) (bool, error) {
+	if err := prepareBackupOperatorCredentials(c); err != nil {
+		return false, err
+	}
 	applied, err := gate.apply(c, chi, "chi")
 	if err != nil {
 		return false, fmt.Errorf("apply ClickHouseInstallation: %w", err)
