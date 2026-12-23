@@ -1,0 +1,24 @@
+{{- /*
+Added by the Altinity operator to its own configuration; of the restart rules
+matching a setting, the last one counts.
+
+The operator stores the configuration it applied without marking which values
+come from a Secret. It then takes the replication password, which the provider
+sets that way on every cluster, for changed, and restarts ClickHouse with every
+change of the ClickHouseInstallation. A pod only gets another password by being
+replaced, so this setting never needs a restart of its own.
+*/ -}}
+apiVersion: clickhouse.altinity.com/v1
+kind: ClickHouseOperatorConfiguration
+metadata:
+  name: {{ include "provider-altinity-clickhouse.operatorFullname" . }}-provider
+  namespace: {{ default .Release.Namespace .Values.operator.namespaceOverride }}
+  labels:
+    {{- include "provider-altinity-clickhouse.labels" . | nindent 4 }}
+spec:
+  clickhouse:
+    configurationRestartPolicy:
+      rules:
+        - version: "*"
+          rules:
+            - settings/interserver_http_credentials/password: "no"
