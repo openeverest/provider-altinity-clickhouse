@@ -27,7 +27,9 @@ import (
 )
 
 // productionReadinessWarnings describes choices outside the production
-// profile without changing what the provider admits.
+// profile without changing what the provider admits. Every warning names a
+// field the user can change: what the provider itself lacks is documented in
+// docs/production.md.
 func productionReadinessWarnings(in *corev1alpha1.Instance) []string {
 	var warnings []string
 	engine := in.Spec.Components[common.ComponentEngine]
@@ -54,10 +56,6 @@ func productionReadinessWarnings(in *corev1alpha1.Instance) []string {
 			warnings = append(warnings,
 				"spec.components[keeper].schedulingPolicy: Keeper nodes use only preferred/default placement; the production profile requires node spread")
 		}
-		// A destination can collect ClickHouse metrics today, but Keeper metrics
-		// and the production dashboards/alerts are still incomplete.
-		warnings = append(warnings,
-			"spec.monitoring: Keeper metrics and production dashboards/alerts are not available yet")
 	}
 
 	tls, err := instanceTLS(in)
@@ -69,15 +67,12 @@ func productionReadinessWarnings(in *corev1alpha1.Instance) []string {
 
 	if !hasMonitoringDestination(in) {
 		warnings = append(warnings,
-			"spec.monitoring.destinations: no destination or always-on metrics source is configured; add monitoring after creating namespace-scoped dependencies")
+			"spec.monitoring.destinations: no monitoring destination is configured")
 	}
 	backup := in.Spec.Backup
 	if backup == nil || !backup.Enabled || len(backup.Storages) == 0 {
 		warnings = append(warnings,
-			"spec.backup: no S3 backup storage is configured; add a tested BackupStorage when the namespace exists")
-	} else {
-		warnings = append(warnings,
-			"spec.backup: current recovery support is on-demand and same-Instance only; scheduled and replacement-Instance restore are not available yet")
+			"spec.backup: no backup storage is configured")
 	}
 
 	return warnings

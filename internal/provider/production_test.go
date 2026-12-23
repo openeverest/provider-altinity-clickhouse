@@ -73,10 +73,16 @@ func TestProductionReadinessWarningsAreNonBlocking(t *testing.T) {
 	result := validationtest.New(t, New(), providerSpecPath).Run(normal, nil)
 	require.Empty(t, result.Errors)
 	assert.ElementsMatch(t, []string{
-		"spec.monitoring.destinations: no destination or always-on metrics source is configured; add monitoring after creating namespace-scoped dependencies",
-		"spec.monitoring: Keeper metrics and production dashboards/alerts are not available yet",
-		"spec.backup: no S3 backup storage is configured; add a tested BackupStorage when the namespace exists",
+		"spec.monitoring.destinations: no monitoring destination is configured",
+		"spec.backup: no backup storage is configured",
 	}, result.Warnings)
+
+	// Every warning can be resolved from the Instance.
+	normal.Spec.Monitoring = &corev1alpha1.InstanceMonitoringSpec{Sources: &corev1alpha1.InstanceMonitoringSources{
+		Metrics: &corev1alpha1.InstanceMetricsSource{Policy: corev1alpha1.MonitoringSourcePolicyAlways},
+	}}
+	normal.Spec.Backup = &corev1alpha1.InstanceBackupSpec{Enabled: true, Storages: []corev1alpha1.InstanceBackupStorage{{}}}
+	assert.Empty(t, productionReadinessWarnings(normal))
 }
 
 func TestProductionWarningsDescribePermissiveSetups(t *testing.T) {
