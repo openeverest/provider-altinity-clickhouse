@@ -119,6 +119,10 @@ The shipped BackupClass supports:
 - remote deletion according to `deletionPolicy`;
 - restore of a successful backup into the same Instance.
 
+A backup reads one replica of each shard. On clusters with several replicas per
+shard it refuses to start while non-replicated tables have rows, because it
+could miss some of them.
+
 It does not yet provide production support for:
 
 - scheduled backups or retention;

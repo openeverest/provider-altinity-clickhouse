@@ -1,0 +1,8 @@
+apiVersion: backup.openeverest.io/v1alpha1
+kind: Backup
+metadata:
+  name: itest-ch-backup-local
+  namespace: default
+status:
+  state: Failed
+  (contains(message, 'default.local_table')): true

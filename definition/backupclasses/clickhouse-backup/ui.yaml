@@ -1,7 +1,14 @@
 # UI rendering hints for this BackupClass.
 backup:
-  components: {}
-  componentsOrder: []
+  components:
+    allowNonReplicatedTables:
+      uiType: toggle
+      path: allowNonReplicatedTables
+      fieldParams:
+        label: Allow non-replicated tables
+        helperText: "Rows of non-replicated tables that are only on another replica are not in the backup."
+  componentsOrder:
+    - allowNonReplicatedTables
   label: Backup Configuration
 pitr:
   components: {}
