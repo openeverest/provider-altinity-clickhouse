@@ -23,6 +23,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
+	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -188,4 +189,51 @@ func TestBuildCHIAppliesSchedulingPolicy(t *testing.T) {
 	// A constraint without its own selector counts the engine pods.
 	assert.Equal(t, template.ObjectMeta.Labels, template.Spec.TopologySpreadConstraints[0].LabelSelector.MatchLabels)
 	assert.Equal(t, ownSelector, template.Spec.TopologySpreadConstraints[1].LabelSelector)
+}
+
+// Replicas of one shard must not count the pods of the other shards: evenly
+// spread pods could still hold every replica of a shard on one node.
+func TestBuildCHISpreadsReplicasWithinShards(t *testing.T) {
+	spread := []corev1.TopologySpreadConstraint{
+		{MaxSkew: 1, TopologyKey: corev1.LabelHostname, WhenUnsatisfiable: corev1.DoNotSchedule},
+		{MaxSkew: 1, TopologyKey: corev1.LabelHostname, WhenUnsatisfiable: corev1.DoNotSchedule,
+			LabelSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "other"}}},
+	}
+	own := &corev1.Affinity{PodAntiAffinity: &corev1.PodAntiAffinity{
+		PreferredDuringSchedulingIgnoredDuringExecution: []corev1.WeightedPodAffinityTerm{{Weight: 1,
+			PodAffinityTerm: corev1.PodAffinityTerm{TopologyKey: corev1.LabelHostname}}},
+	}}
+	perShard := []string{common.LabelCHIShard}
+
+	for _, tc := range []struct {
+		name             string
+		shards           int
+		replicas         int32
+		affinity         *corev1.Affinity
+		wantSpread       []string
+		wantAntiAffinity []string
+	}{
+		{name: "several shards of replicas", shards: 2, replicas: 2, wantSpread: perShard, wantAntiAffinity: perShard},
+		{name: "own affinity is kept", shards: 2, replicas: 2, affinity: own, wantSpread: perShard},
+		{name: "one shard renders as before", shards: 1, replicas: 3},
+		{name: "one replica per shard renders as before", shards: 3, replicas: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			instance := withEngine(shardedInstance(tc.shards, tc.replicas), func(e *corev1alpha1.ComponentSpec) {
+				e.SchedulingPolicy = &commonv1alpha1.SchedulingPolicy{Affinity: tc.affinity, TopologySpreadConstraints: &spread}
+			})
+			c := newTestContext(t, instance)
+			chi, err := buildCHI(c, layout(c))
+			require.NoError(t, err)
+			spec := chi.Spec.Templates.PodTemplates[0].Spec
+
+			assert.Equal(t, tc.wantSpread, spec.TopologySpreadConstraints[0].MatchLabelKeys)
+			assert.NotNil(t, spec.TopologySpreadConstraints[0].LabelSelector, "still limited to the Instance's pods")
+			assert.Empty(t, spec.TopologySpreadConstraints[1].MatchLabelKeys, "a constraint with its own selector is kept")
+			for _, term := range spec.Affinity.PodAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution {
+				assert.Equal(t, tc.wantAntiAffinity, term.PodAffinityTerm.MatchLabelKeys)
+			}
+			assert.Empty(t, spread[0].MatchLabelKeys, "the Instance is not modified")
+		})
+	}
 }
