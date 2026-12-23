@@ -8,7 +8,7 @@ metadata:
   name: provider-altinity-clickhouse
 servers: 1
 agents: 3
-image: rancher/k3s:v1.33.2-k3s1
+image: rancher/k3s:v1.37.4-k3s1
 registries:
   create:
     name: k3d-registry
