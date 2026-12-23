@@ -37,6 +37,13 @@ spec:
             file: 10-instance.yaml
         - assert:
             file: 10-assert.yaml
+    # Backups must not change who can log in: the operator restricts the user
+    # it gives the sidecars to localhost.
+    - name: clients-connect
+      try:
+        - script:
+            timeout: 5m
+            content: sh ./client-check.sh
     - name: seed
       try:
         - script:

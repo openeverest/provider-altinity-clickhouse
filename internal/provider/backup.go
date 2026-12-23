@@ -74,6 +74,15 @@ func (p *Provider) SyncBackup(c *controller.Context, backup *backupv1alpha1.Back
 	if backup.Status.Path == "" {
 		return controller.BackupExecutionStatus{State: backupv1alpha1.BackupStatePending, Message: "Waiting for the backup path"}, nil
 	}
+	if backup.Status.OperatorBackupRef == nil {
+		if ready, err := backupUserReady(c); err != nil {
+			return controller.BackupExecutionStatus{}, err
+		} else if !ready {
+			return controller.BackupExecutionStatus{
+				State: backupv1alpha1.BackupStatePending, Message: "Waiting for the ClickHouse user of the backup sidecars",
+			}, nil
+		}
+	}
 	operatorBackup := &chiv1.ClickHouseBackup{ObjectMeta: metav1.ObjectMeta{
 		Name: backup.Name, Namespace: backup.Namespace,
 	}}
@@ -95,6 +104,20 @@ func (p *Provider) SyncBackup(c *controller.Context, backup *backupv1alpha1.Back
 }
 
 func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Restore) (controller.RestoreExecutionStatus, error) {
+	// Once started, a restore only follows the operator: when it is over, the
+	// sidecars are back on the storage path of the Instance, and its source
+	// may be gone.
+	if restore.Status.OperatorRestoreRef != nil {
+		started := &chiv1.ClickHouseRestore{}
+		if found, err := getOptional(c, started, restore.Status.OperatorRestoreRef.Name); err != nil {
+			return controller.RestoreExecutionStatus{}, fmt.Errorf("get ClickHouseRestore: %w", err)
+		} else if found {
+			return mapRestoreStatus(started.Status.OperationStatus), nil
+		}
+		if state := restore.Status.State; state == backupv1alpha1.RestoreStateSucceeded || state == backupv1alpha1.RestoreStateFailed {
+			return controller.RestoreExecutionStatus{State: state}, nil
+		}
+	}
 	source, err := restoreSourceBackup(c, restore)
 	if err != nil {
 		return controller.RestoreExecutionStatus{}, err
@@ -162,6 +185,14 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 	if !ready {
 		return controller.RestoreExecutionStatus{
 			State: backupv1alpha1.RestoreStatePending, Message: "Waiting for the backup manager cache to load the source path",
+		}, nil
+	}
+
+	if ready, err := backupUserReady(c); err != nil {
+		return controller.RestoreExecutionStatus{}, err
+	} else if !ready {
+		return controller.RestoreExecutionStatus{
+			State: backupv1alpha1.RestoreStatePending, Message: "Waiting for the ClickHouse user of the backup sidecars",
 		}, nil
 	}
 

@@ -16,6 +16,7 @@ package provider
 
 import (
 	"testing"
+	"time"
 
 	chiv1 "github.com/altinity/clickhouse-operator/pkg/apis/clickhouse.altinity.com/v1"
 	chconfig "github.com/altinity/clickhouse-operator/pkg/model/chi/config"
@@ -25,6 +26,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
 	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
@@ -87,24 +89,164 @@ func TestBackupStorageSecretCleanupIsInstanceScoped(t *testing.T) {
 	assert.NoError(t, c.Get(&corev1.Secret{}, other.Name))
 }
 
-func TestBackupOperatorCredentialsPopulateGeneratedSecret(t *testing.T) {
+func TestBackupSidecarsGetTheirOwnUser(t *testing.T) {
+	running := &chiv1.ClickHouseBackup{ObjectMeta: metav1.ObjectMeta{Name: "running", Namespace: "ns"}}
+	running.Spec.ClickHouseInstallation = "db"
+	finished := running.DeepCopy()
+	finished.Status.Phase = chiv1.OperationPhaseCompleted
+	elsewhere := running.DeepCopy()
+	elsewhere.Spec.ClickHouseInstallation = "other"
+	restoring := &chiv1.ClickHouseRestore{ObjectMeta: metav1.ObjectMeta{Name: "restoring", Namespace: "ns"}}
+	restoring.Spec.ClickHouseInstallation = "db"
+
+	for name, tc := range map[string]struct {
+		username, password string
+		held               bool
+		objects            []client.Object
+		wantUser           string
+		wantKept           bool
+	}{
+		"new cluster":                       {wantUser: common.BackupUser},
+		"admin from an earlier release":     {username: "admin", password: "clickhouse-password", wantUser: common.BackupUser},
+		"new cluster, change held":          {held: true, wantUser: common.BackupUser},
+		"admin, change held":                {username: "admin", password: "clickhouse-password", held: true, wantUser: "admin", wantKept: true},
+		"admin, only finished or elsewhere": {username: "admin", password: "clickhouse-password", objects: []client.Object{finished}, wantUser: common.BackupUser},
+		"admin, another cluster is busy":    {username: "admin", password: "clickhouse-password", objects: []client.Object{elsewhere}, wantUser: common.BackupUser},
+		"admin while a backup runs":         {username: "admin", password: "clickhouse-password", objects: []client.Object{running}, wantUser: "admin", wantKept: true},
+		"admin while a restore runs":        {username: "admin", password: "clickhouse-password", objects: []client.Object{restoring}, wantUser: "admin", wantKept: true},
+		"already its own user":              {username: common.BackupUser, password: "kept", wantUser: common.BackupUser, wantKept: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			instance, credentials := backupTestInstance()
+			storage, storageSecret := backupTestStorage()
+			generated, _ := backupTestSidecarSecrets(instance.Name)
+			generated.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername] = []byte(tc.username)
+			generated.Data[chconfig.ClickHouseBackupSecretKeyClickHousePassword] = []byte(tc.password)
+			objects := []client.Object{credentials, backupAccepted(storage), storageSecret, generated}
+			c := newTestContext(t, instance, append(objects, tc.objects...)...)
+
+			require.NoError(t, ensureBackupOperatorCredentials(c, !tc.held))
+			got := &corev1.Secret{}
+			require.NoError(t, c.Get(got, generated.Name))
+			assert.Equal(t, tc.wantUser, string(got.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername]))
+			password := string(got.Data[chconfig.ClickHouseBackupSecretKeyClickHousePassword])
+			if tc.wantKept {
+				assert.Equal(t, tc.password, password)
+			} else {
+				assert.NotEmpty(t, password)
+				assert.NotEqual(t, "clickhouse-password", password)
+				assert.NotContains(t, got.Annotations, backupUserAppliedAnnotation)
+			}
+			assert.Equal(t, "generated-user", string(got.Data[chconfig.ClickHouseBackupSecretKeyAPIUsername]))
+		})
+	}
+}
+
+// The switch away from the administrative user restarts ClickHouse, so on an
+// existing cluster it needs the same approval as any other provider change.
+func TestBackupUserSwitchIsHeld(t *testing.T) {
+	instance, _ := backupTestInstance()
+	storage, storageSecret := backupTestStorage()
+	generated, _ := backupTestSidecarSecrets(instance.Name)
+	generated.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername] = []byte("admin")
+	_, c := syncStandalone(t, instance, completedCHI(), backupAccepted(storage), storageSecret)
+	state := rolloutState(t, c)
+	chi, err := buildCHI(c, layout(c))
+	require.NoError(t, err)
+	raw, err := runtime.DefaultUnstructuredConverter.ToUnstructured(chi)
+	require.NoError(t, err)
+	before, err := hashJSON(raw["spec"])
+	require.NoError(t, err)
+	state.Data["chi"+specSuffix] = []byte(before)
+	delete(state.Data, targetKey)
+	state.ResourceVersion = ""
+
+	user := func(instance *corev1alpha1.Instance) (string, []string) {
+		live := []client.Object{completedCHI(), backupAccepted(storage), storageSecret.DeepCopy(), generated.DeepCopy(), state.DeepCopy()}
+		for _, obj := range live {
+			obj.SetResourceVersion("")
+		}
+		_, c := syncStandalone(t, instance, live...)
+		got := &corev1.Secret{}
+		require.NoError(t, c.Get(got, generated.Name))
+		var tokens []string
+		for _, action := range c.GetPendingMaintenance() {
+			tokens = append(tokens, action.ApprovalToken)
+		}
+		return string(got.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername]), tokens
+	}
+	name, pending := user(instance.DeepCopy())
+	assert.Equal(t, "admin", name)
+	require.Len(t, pending, 1)
+
+	approved := instance.DeepCopy()
+	approved.Spec.Maintenance = &corev1alpha1.MaintenanceSpec{Approved: pending[0]}
+	name, pending = user(approved)
+	assert.Equal(t, common.BackupUser, name)
+	assert.Empty(t, pending)
+}
+
+func TestFinishedRestoreStaysFinished(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	storage, storageSecret := backupTestStorage()
-	operatorSecret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: backupOperatorCredentialsSecretName(instance.Name), Namespace: instance.Namespace},
-		Data: map[string][]byte{
-			chconfig.ClickHouseBackupSecretKeyAPIUsername: []byte("generated-user"),
-			chconfig.ClickHouseBackupSecretKeyAPIPassword: []byte("generated-password"),
-		},
+	restore := &backupv1alpha1.Restore{ObjectMeta: metav1.ObjectMeta{Name: "r", Namespace: "ns"}}
+	restore.Spec.InstanceRef.Name = instance.Name
+	restore.Spec.DataSource = backupv1alpha1.DataSource{
+		Type:   backupv1alpha1.DataSourceTypeBackup,
+		Backup: &backupv1alpha1.DataSourceBackup{BackupRef: commonv1alpha1.ObjectRef{Name: "deleted-since"}},
 	}
-	c := newTestContext(t, instance, credentials, backupAccepted(storage), storageSecret, operatorSecret)
+	restore.Status.State = backupv1alpha1.RestoreStateSucceeded
+	restore.Status.OperatorRestoreRef = backupRef(chiv1.ClickHouseRestoreCRDResourceKind, "r")
+	operatorRestore := &chiv1.ClickHouseRestore{ObjectMeta: metav1.ObjectMeta{Name: "r", Namespace: "ns"}}
+	operatorRestore.Status.Phase = chiv1.OperationPhaseCompleted
 
-	require.NoError(t, ensureBackupOperatorCredentials(c))
-	got := &corev1.Secret{}
-	require.NoError(t, c.Get(got, operatorSecret.Name))
-	assert.Equal(t, "admin", string(got.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername]))
-	assert.Equal(t, "clickhouse-password", string(got.Data[chconfig.ClickHouseBackupSecretKeyClickHousePassword]))
-	assert.Equal(t, "generated-user", string(got.Data[chconfig.ClickHouseBackupSecretKeyAPIUsername]))
+	for name, live := range map[string][]client.Object{
+		"operator object present": {operatorRestore},
+		"operator object gone":    nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newTestContext(t, instance.DeepCopy(), append(live, credentials.DeepCopy(), backupAccepted(storage), storageSecret.DeepCopy(), restore.DeepCopy())...)
+			status, err := New().SyncRestore(c, restore.DeepCopy())
+			require.NoError(t, err)
+			assert.Equal(t, backupv1alpha1.RestoreStateSucceeded, status.State)
+		})
+	}
+}
+
+func TestBackupWaitsForTheSidecarsUser(t *testing.T) {
+	instance, credentials := backupTestInstance()
+	storage, storageSecret := backupTestStorage()
+	backup := backupTestBackup("nightly", instance.Name)
+	backup.Status.Path = "team/backups/ns/db/instance-uid/s3"
+	generated, sidecar := backupTestSidecarSecrets(instance.Name)
+	delete(generated.Annotations, backupUserAppliedAnnotation)
+	current := sidecar.Data[backupConfigKey]
+	sidecar.Data[backupConfigKey] = []byte("clickhouse:\n  username: openeverest_backup\n  password: previous\n")
+	c := newTestContext(t, instance, credentials, backup, backupAccepted(storage), storageSecret, generated, sidecar)
+	started := func() bool {
+		t.Helper()
+		status, err := New().SyncBackup(c, backup)
+		require.NoError(t, err)
+		assert.Equal(t, backupv1alpha1.BackupStatePending, status.State)
+		return c.Get(&chiv1.ClickHouseBackup{}, backup.Name) == nil
+	}
+	appliedAt := func() string {
+		require.NoError(t, c.Get(generated, generated.Name))
+		return generated.Annotations[backupUserAppliedAnnotation]
+	}
+
+	assert.False(t, started(), "the sidecars still have the previous password")
+	assert.Empty(t, appliedAt())
+
+	sidecar.Data[backupConfigKey] = current
+	require.NoError(t, c.Client().Update(c.Context(), sidecar))
+	assert.False(t, started(), "the pods may not have the configuration yet")
+	assert.NotEmpty(t, appliedAt())
+	assert.False(t, started())
+
+	generated.Annotations[backupUserAppliedAnnotation] = time.Now().Add(-backupUserPropagationDelay).UTC().Format(time.RFC3339)
+	require.NoError(t, c.Client().Update(c.Context(), generated))
+	assert.True(t, started())
 }
 
 func TestSyncBackupUsesNativeClickHouseBackup(t *testing.T) {
@@ -112,7 +254,8 @@ func TestSyncBackupUsesNativeClickHouseBackup(t *testing.T) {
 	backup := backupTestBackup("nightly", instance.Name)
 	backup.Status.Path = "team/backups/ns/db/instance-uid/s3"
 	storage, storageSecret := backupTestStorage()
-	c := newTestContext(t, instance, credentials, backup, backupAccepted(storage), storageSecret)
+	generated, sidecar := backupTestSidecarSecrets(instance.Name)
+	c := newTestContext(t, instance, credentials, backup, backupAccepted(storage), storageSecret, generated, sidecar)
 
 	status, err := New().SyncBackup(c, backup)
 	require.NoError(t, err)
@@ -207,6 +350,28 @@ func backupTestInstance() (*corev1alpha1.Instance, *corev1.Secret) {
 			common.CredentialsKeyPassword: []byte("clickhouse-password"),
 		},
 	}
+}
+
+// backupTestSidecarSecrets are the Secrets of the operator for a cluster whose
+// sidecars have used the backup user for a while.
+func backupTestSidecarSecrets(instance string) (generated, sidecar *corev1.Secret) {
+	return &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: backupOperatorCredentialsSecretName(instance), Namespace: "ns",
+				Annotations: map[string]string{backupUserAppliedAnnotation: "2026-01-01T00:00:00Z"},
+			},
+			Data: map[string][]byte{
+				chconfig.ClickHouseBackupSecretKeyAPIUsername:        []byte("generated-user"),
+				chconfig.ClickHouseBackupSecretKeyAPIPassword:        []byte("generated-password"),
+				chconfig.ClickHouseBackupSecretKeyClickHouseUsername: []byte(common.BackupUser),
+				chconfig.ClickHouseBackupSecretKeyClickHousePassword: []byte("backup-password"),
+			},
+		}, &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: backupSidecarConfigSecretName(instance), Namespace: "ns"},
+			Data: map[string][]byte{
+				backupConfigKey: []byte("clickhouse:\n  username: openeverest_backup\n  password: backup-password\n"),
+			},
+		}
 }
 
 func backupTestStorage() (*backupv1alpha1.BackupStorage, *corev1.Secret) {
