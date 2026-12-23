@@ -133,8 +133,9 @@ the external cluster can pull from. The test lowers only CPU, memory, and PVC
 sizes; it keeps the production preset's replica counts, topology spread, TLS
 mode, and NetworkPolicy assumptions unchanged.
 
-The GitHub workflow runs the k3d variant on `main`, on a nightly schedule, and
-on manual dispatch. The regular integration workflow stays single-node and
+The GitHub workflow runs the k3d variant, and the `upgrade-chain` case, on `main`
+and nightly on every supported Kubernetes version. Pass another one with
+`K3D_FLAGS="--image rancher/k3s:<tag>"`. The regular integration workflow stays single-node and
 fast.
 
 ## Backup and restore testing

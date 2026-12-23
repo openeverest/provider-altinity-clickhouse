@@ -65,6 +65,21 @@ server_starts() {
       | "\($p.metadata.name) \($p.metadata.uid) \(.restartCount)"'
 }
 
+# client_up: starts a pod that queries ClickHouse like an application does,
+# over the client Service. The admin user is not limited to localhost there.
+client_up() {
+  kubectl run "$NAME-client" -n "$NS" --restart=Never --image=curlimages/curl:8.13.0 --command -- sleep 86400
+  kubectl wait "pod/$NAME-client" -n "$NS" --for=condition=Ready --timeout=2m
+}
+client_down() { kubectl delete pod "$NAME-client" -n "$NS" --ignore-not-found --wait=false; }
+
+# client_q <sql>: runs a query from the client pod as the admin user.
+client_q() {
+  kubectl exec -n "$NS" "$NAME-client" -- curl -sS --fail-with-body -m 10 -H "X-ClickHouse-User: admin" \
+    -H "X-ClickHouse-Key: $(kubectl get secret "$NAME-credentials" -n "$NS" -o jsonpath='{.data.password}' | base64 -d)" \
+    --data-binary "$1" "http://clickhouse-$NAME.$NS.svc:8123/"
+}
+
 # patch_instance <json merge patch>: remembers the task ID of the applied
 # ClickHouseInstallation, which the provider renews with every change.
 patch_instance() {
