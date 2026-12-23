@@ -15,6 +15,7 @@
 package provider
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -140,6 +141,43 @@ func TestBackupSidecarsGetTheirOwnUser(t *testing.T) {
 			assert.Equal(t, "generated-user", string(got.Data[chconfig.ClickHouseBackupSecretKeyAPIUsername]))
 		})
 	}
+}
+
+// A sidecar logs in with what its configuration holds when it starts, so the
+// user must be there before the operator creates the pods.
+func TestBackupUserIsThereBeforeTheCluster(t *testing.T) {
+	instance, credentials := backupTestInstance()
+	instance.UID = "instance-uid"
+	storage, storageSecret := backupTestStorage()
+	secretWhenApplied := &corev1.Secret{}
+	var applied []*chiv1.ClickHouseInstallation
+	funcs := captureCHIApply(t, &applied)
+	capture := funcs.Apply
+	funcs.Apply = func(ctx context.Context, w client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+		if err := capture(ctx, w, obj, opts...); err != nil || len(applied) != 1 || applied[0].UID != "" {
+			return err
+		}
+		key := client.ObjectKey{Namespace: "ns", Name: backupOperatorCredentialsSecretName("db")}
+		require.NoError(t, w.Get(ctx, key, secretWhenApplied), "the CHI is applied without the backup user")
+		applied[0].UID = "chi-uid"
+		return w.Create(ctx, applied[0].DeepCopy())
+	}
+	c := newInterceptedTestContext(t, funcs, instance, credentials, backupAccepted(storage), storageSecret)
+
+	if err := New().Sync(c); err != nil {
+		require.True(t, controller.IsWaitError(err), err)
+	}
+	assert.Equal(t, common.BackupUser, string(secretWhenApplied.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername]))
+	password := secretWhenApplied.Data[chconfig.ClickHouseBackupSecretKeyClickHousePassword]
+	assert.NotEmpty(t, password)
+
+	// The operator only follows changes of Secrets its CHI controls.
+	got := &corev1.Secret{}
+	require.NoError(t, c.Get(got, backupOperatorCredentialsSecretName("db")))
+	assert.Equal(t, password, got.Data[chconfig.ClickHouseBackupSecretKeyClickHousePassword])
+	owner := metav1.GetControllerOf(got)
+	require.NotNil(t, owner)
+	assert.Equal(t, chiv1.ClickHouseInstallationCRDResourceKind, owner.Kind)
 }
 
 // The switch away from the administrative user restarts ClickHouse, so on an
