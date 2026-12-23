@@ -26,7 +26,8 @@ make test-integration
 
 This runs `chainsaw test test/integration/cases --config test/integration/chainsaw-config.yaml`.
 Run a single case with `make test-integration INTEGRATION_CASES=test/integration/cases/<case>`;
-CI runs every case this way, each in its own k3d cluster, on every PR.
+CI runs the cases this way, each in its own k3d cluster: most on every PR, and
+`production` and `upgrade-chain` nightly on every supported Kubernetes version.
 Tests run in the fixed `default` namespace (matching how the dev stack installs
 the provider), not chainsaw's default ephemeral per-test namespace.
 
@@ -219,17 +220,31 @@ the way users do:
 1. Moves the provider's Helm release to the published chart and image (the
    latest version in `oci://ghcr.io/openeverest/charts`; set `PUBLISHED_VERSION`
    to start from an older one).
-2. Creates a replicated Instance and writes rows.
+2. Creates an Instance with two shards of two replicas and backups on, writes
+   rows and takes a backup.
 3. Runs `helm upgrade` back to this checkout's chart and image, with the
    preflight hook on.
-4. For two minutes the Instance stays `Ready` and no ClickHouse or Keeper pod is
-   replaced: a change the new release would roll out is held as pending
-   maintenance.
-5. Approves whatever is held, waits for it to roll out, and checks the rows
-   and replication.
+4. For two minutes the Instance stays `Ready`, a client in another pod
+   connects as before, and no ClickHouse or Keeper server restarts: a change
+   the new release would roll out is held as pending maintenance.
+5. Approves whatever is held, waits for it to roll out, and checks that a
+   client connects, the rows, and replication.
+6. Restores the backup taken before the upgrade.
 
 A step cleanup restores this build if the case fails. The case swaps the
 provider out from under the cluster, so it does not run alongside the others.
+
+### `upgrade-chain`
+
+Runs in the production workflow, not on pull requests. Upgrades a replicated
+Instance through every ClickHouse bundle, 24.8 to 26.8, checking versions, rows
+and replication after each step:
+
+1. The operator and the provider restart in the middle of the last step, which
+   still completes.
+2. A change that keeps a replica from starting stops there: the other replica
+   serves, and the Instance is not `Ready`. Reverting it recovers the Instance.
+3. A standalone Instance moves from 25.5 to 26.3.
 
 ### `scale`
 

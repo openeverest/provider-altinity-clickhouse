@@ -21,10 +21,36 @@ env:
   OPENEVEREST_MAIN_IMAGE: ghcr.io/openeverest/openeverest-dev:0.0.0
 
 jobs:
-  production:
-    name: Production profile
+  # Every supported Kubernetes nightly and on dispatch; a push to main runs the
+  # one the integration workflow uses. Keep the images in line with the
+  # Kubernetes versions in the README.
+  matrix:
+    name: list versions
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
+    outputs:
+      k3s: ${{ steps.list.outputs.k3s }}
+    steps:
+      - id: list
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = push ]; then
+            echo 'k3s=["v1.37.4-k3s1"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'k3s=["v1.36.8-k3s1","v1.37.4-k3s1","v1.38.0-rc3-k3s1"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  production:
+    name: ${{ matrix.case }} (k3s ${{ matrix.k3s }})
+    needs: matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        k3s: ${{ fromJSON(needs.matrix.outputs.k3s) }}
+        case: [production, upgrade-chain]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -64,13 +90,18 @@ jobs:
           sudo sysctl -w net.bridge.bridge-nf-call-iptables=1 net.bridge.bridge-nf-call-ip6tables=1
 
       - name: Create production test cluster
-        run: make k3d-production-cluster-up
+        run: make k3d-production-cluster-up K3D_FLAGS="--image rancher/k3s:${{ matrix.k3s }}"
 
       - name: Check cluster DNS and worker topology
         run: |
+          kubectl -n kube-system wait --for=create deploy/coredns --timeout=60s
           kubectl -n kube-system rollout status deploy/coredns --timeout=180s
-          ready=$(kubectl get nodes -o json \
-            | jq '[.items[] | select(any(.status.conditions[]; .type == "Ready" and .status == "True"))] | length')
+          for i in $(seq 1 30); do
+            ready=$(kubectl get nodes -o json \
+              | jq '[.items[] | select(any(.status.conditions[]; .type == "Ready" and .status == "True"))] | length')
+            [ "$ready" -ge 4 ] && break
+            sleep 5
+          done
           test "$ready" -ge 4
           kubectl get nodes -L topology.kubernetes.io/zone
 
@@ -96,8 +127,8 @@ jobs:
         env:
           INSTALL_OPENEVEREST: "true"
 
-      - name: Run production profile case
-        run: make test-production
+      - name: Run case
+        run: make test-integration INTEGRATION_CASES=test/integration/cases/${{ matrix.case }}
 
       - name: Diagnostics on failure
         if: failure()

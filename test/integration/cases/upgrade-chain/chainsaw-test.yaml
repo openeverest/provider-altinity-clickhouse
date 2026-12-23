@@ -1,0 +1,58 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: upgrade-chain
+spec:
+  description: |
+    Upgrade a replicated Instance through every ClickHouse bundle, oldest to
+    newest, keeping its rows. The operator and the provider restart in the
+    middle of the last step, and the upgrade still completes. Then a change
+    that keeps a replica from starting stops there, with the other replica
+    serving, and reverting it recovers the Instance.
+  timeouts:
+    exec: 60m
+    assert: 15m
+    cleanup: 5m
+  catch:
+    - script:
+        content: kubectl -n default get instance,chi,chk,pods,pvc -o wide
+    - script:
+        content: kubectl logs -n default -l app.kubernetes.io/name=provider-altinity-clickhouse --tail=100
+    - script:
+        content: kubectl get events -n default --sort-by=.lastTimestamp | tail -40
+  steps:
+    - name: upgrade-chain
+      try:
+        - apply:
+            file: 10-create-cluster.yaml
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: itest-ch-chain
+                namespace: default
+              status:
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: itest-ch-chain-255
+                namespace: default
+              status:
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - script:
+            content: sh ./chain.sh
+      finally:
+        - command:
+            entrypoint: kubectl
+            args: [delete, instances.core.openeverest.io, itest-ch-chain, itest-ch-chain-255, -n, default, --ignore-not-found, --wait=false]
+        # Volumes are retained by default; drop them so re-runs start empty.
+        - command:
+            entrypoint: kubectl
+            args: [delete, pvc, -n, default, -l, "clickhouse.altinity.com/chi in (itest-ch-chain,itest-ch-chain-255)", --ignore-not-found, --wait=false]
+        - command:
+            entrypoint: kubectl
+            args: [delete, pvc, -n, default, -l, clickhouse-keeper.altinity.com/chk=itest-ch-chain-keeper, --ignore-not-found, --wait=false]

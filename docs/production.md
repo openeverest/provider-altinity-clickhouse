@@ -88,11 +88,15 @@ Today the provider:
 - rolls ClickHouse and Keeper one host at a time through the Altinity
   operator.
 
+Tests cover, on every supported Kubernetes version, each ClickHouse bundle in
+turn from the oldest to the newest, an upgrade during which the operator and the
+provider restart, and a rollout stopped by a replica that cannot start, which
+recovers when the change is reverted. Every change of the provider is also
+tested as an upgrade from its last release.
+
 It does not currently promise cluster-wide rollback. If the Altinity operator
 cannot complete a later host after earlier hosts succeeded, the cluster can
-temporarily run mixed versions. A production claim requires tested sequential
-upgrade, interrupted-upgrade, mixed-version recovery, and rollback/continuation
-procedures.
+temporarily run mixed versions.
 
 Upgrade only through advertised provider and operator releases. Do not skip
 releases unless the compatibility matrix explicitly supports the hop.

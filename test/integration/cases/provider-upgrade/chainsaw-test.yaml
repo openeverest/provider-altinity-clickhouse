@@ -6,12 +6,13 @@ spec:
   description: |
     Upgrade the provider chart from the last published release to this
     checkout, the way users do. The provider is first moved to the published
-    chart and image, a replicated Instance is created with rows, and the
-    provider is upgraded back to this build with `helm upgrade` (preflight hook
-    on). The Instance stays Ready and its ClickHouse and Keeper pods do not
-    restart on their own: a change the new release would roll out is held as
-    pending maintenance, which the test then approves. The rows survive and
-    replication keeps working.
+    chart and image, a sharded and replicated Instance is created with rows and
+    a backup, and the provider is upgraded back to this build with `helm
+    upgrade` (preflight hook on). The Instance stays Ready, clients that could
+    connect still can, and ClickHouse and Keeper do not restart on their own: a
+    change the new release would roll out is held as pending maintenance, which
+    the test then approves. The rows survive, replication keeps working, and
+    the backup taken before the upgrade can be restored.
 
     The case swaps the provider out from under the cluster, so it does not run
     alongside the others.
@@ -59,32 +60,58 @@ spec:
 
     - name: create-instance-on-published-release
       try:
+        - script:
+            timeout: 10m
+            content: |
+              set -eu
+              . ../../lib/s3.sh
+              s3_up
         - apply:
             file: 10-create-cluster.yaml
         - assert:
             file: 10-assert.yaml
         - script:
+            timeout: 20m
             content: |
               set -eu
               NAME=itest-ch-provider-upgrade
               . ../../lib/clickhouse.sh
               . ./provider.sh
-              wait_until "both replicas registered" equals 2 replicas_in_cluster
+              wait_until "all 4 servers registered" equals 4 replicas_in_cluster
               q 0 "CREATE TABLE IF NOT EXISTS default.upgrade_probe ON CLUSTER '{cluster}' (id UInt64)
                    ENGINE = ReplicatedMergeTree('/clickhouse/tables/{shard}/upgrade_probe', '{replica}') ORDER BY id"
-              q 0 "INSERT INTO default.upgrade_probe SELECT number FROM numbers(1000)"
-              wait_until "rows replicated" equals 1000 q 1 "SELECT count() FROM default.upgrade_probe"
+              for s in 0 1; do
+                qs $s 0 "INSERT INTO default.upgrade_probe SELECT number FROM numbers(1000)"
+                wait_until "rows of shard $s replicated" equals 1000 rows $s 1
+              done
+              from_backup_case 20-backup.yaml
+              wait_until "the backup succeeded" equals Succeeded phase backups "$NAME-full"
+              client_up
+              # Not every release let clients in with backups enabled (#128).
+              client_q "SELECT 1" > "$STATE/client" || true
+              echo "a client before the upgrade: $(cat "$STATE/client")"
               i=0
-              until pod_uids > "$STATE/pods" && [ "$(wc -l < "$STATE/pods")" -eq 5 ]; do
+              until servers > "$STATE/servers" && [ "$(wc -l < "$STATE/servers")" -eq 7 ]; do
                 i=$((i + 1))
-                [ "$i" -lt 24 ] || fail "could not list the 2 ClickHouse and 3 Keeper pods"
+                [ "$i" -lt 24 ] || fail "could not list the 4 ClickHouse and 3 Keeper servers"
                 sleep 5
               done
-              cat "$STATE/pods"
+              cat "$STATE/servers"
 
       # Always, also when a later step fails: re-runs on the same cluster
       # must not find this Instance's volumes.
       cleanup:
+        - script:
+            timeout: 5m
+            content: |
+              NAME=itest-ch-provider-upgrade
+              . ../../lib/clickhouse.sh
+              . ../../lib/s3.sh
+              client_down
+              # While the storage still answers.
+              kubectl delete restores.backup.openeverest.io "$NAME-restore" -n "$NS" --ignore-not-found --timeout=1m
+              kubectl delete backups.backup.openeverest.io "$NAME-full" -n "$NS" --ignore-not-found --timeout=2m
+              s3_down
         - command:
             entrypoint: kubectl
             args:
@@ -134,7 +161,7 @@ spec:
               wait_provider
               [ "$(provider_image)" = "$(cat "$STATE/image")" ] || { echo "provider runs $(provider_image)"; exit 1; }
         # The new provider leaves the running cluster alone for a while: the
-        # Instance stays Ready and no pod is replaced.
+        # Instance stays Ready, clients connect as before, nothing restarts.
         - script:
             timeout: 5m
             content: |
@@ -146,18 +173,19 @@ spec:
               checks=0
               end=$(($(date +%s) + 120))
               while [ "$(date +%s)" -lt "$end" ]; do
-                if r=$(ready_status) && [ -n "$r" ] && now=$(pod_uids); then
+                if r=$(ready_status) && [ -n "$r" ] && now=$(servers); then
                   [ "$r" = True ] || fail "Instance is not Ready after the provider upgrade: $(ready_reason)"
-                  [ "$now" = "$(cat "$STATE/pods")" ] || {
+                  [ "$now" = "$(cat "$STATE/servers")" ] || {
                     echo "$now"
-                    fail "pods were replaced without maintenance approval"
+                    fail "servers restarted without maintenance approval"
                   }
                   checks=$((checks + 1))
                 fi
                 sleep 5
               done
               [ "$checks" -ge 6 ] || fail "only $checks of the checks could read the API"
-              echo "no pod restarted in the 2 minutes after the upgrade ($checks checks)"
+              [ "$(cat "$STATE/client")" != 1 ] || [ "$(client_q "SELECT 1")" = 1 ] || fail "clients can no longer connect"
+              echo "nothing restarted in the 2 minutes after the upgrade ($checks checks)"
               kubectl get instances.core.openeverest.io "$NAME" -n "$NS" -o jsonpath='{.status.pendingMaintenance}' > "$STATE/pending"
               echo "pending maintenance: $(cat "$STATE/pending")"
 
@@ -165,7 +193,7 @@ spec:
       try:
         # Approve whatever the new release holds, then wait for it to roll out.
         - script:
-            timeout: 15m
+            timeout: 25m
             content: |
               set -eu
               NAME=itest-ch-provider-upgrade
@@ -190,6 +218,26 @@ spec:
               set -eu
               NAME=itest-ch-provider-upgrade
               . ../../lib/clickhouse.sh
-              wait_until "rows intact on replica 0" equals 1000 q 0 "SELECT count() FROM default.upgrade_probe"
-              q 0 "INSERT INTO default.upgrade_probe VALUES (1000000)"
-              wait_until "new row replicated" equals 1001 q 1 "SELECT count() FROM default.upgrade_probe"
+              . ./provider.sh
+              wait_until "a client connects" equals 1 client_q "SELECT 1"
+              for s in 0 1; do
+                wait_until "rows of shard $s intact" equals 1000 rows $s 0
+                qs $s 0 "INSERT INTO default.upgrade_probe VALUES (1000000)"
+                wait_until "a new row of shard $s replicated" equals 1001 rows $s 1
+              done
+
+    - name: restore-backup-of-the-published-release
+      try:
+        - script:
+            timeout: 15m
+            content: |
+              set -eu
+              NAME=itest-ch-provider-upgrade
+              . ../../lib/clickhouse.sh
+              . ./provider.sh
+              q 0 "DROP TABLE default.upgrade_probe ON CLUSTER '{cluster}' SYNC"
+              from_backup_case 30-restore.yaml
+              wait_until "the restore succeeded" equals Succeeded phase restores "$NAME-restore"
+              for s in 0 1; do for r in 0 1; do
+                wait_until "shard $s replica $r has the rows of the backup" equals 1000 rows $s $r
+              done; done

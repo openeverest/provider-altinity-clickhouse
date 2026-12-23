@@ -33,13 +33,24 @@ wait_provider() {
   kubectl rollout status deploy -n "$1" "$2" --timeout=5m
 }
 
-# pod_uids: the ClickHouse and Keeper pods of the Instance, as sorted
-# "name=uid" lines. Fails, printing nothing, when the API cannot be read, so
-# a transient API error is never mistaken for replaced pods.
-pod_uids() {
-  chi_pods=$(kubectl get pods -n "$NS" -l "clickhouse.altinity.com/chi=$NAME" \
-    -o jsonpath='{range .items[*]}{.metadata.name}={.metadata.uid}{"\n"}{end}') || return 1
-  chk_pods=$(kubectl get pods -n "$NS" -l "clickhouse-keeper.altinity.com/chk=$NAME-keeper" \
-    -o jsonpath='{range .items[*]}{.metadata.name}={.metadata.uid}{"\n"}{end}') || return 1
-  printf '%s\n%s\n' "$chi_pods" "$chk_pods" | sed '/^$/d' | sort
+# servers: the ClickHouse and Keeper servers of the Instance, as sorted
+# "<pod> <uid> <restarts>" lines: the operator also restarts ClickHouse without
+# replacing its pod. Fails, printing nothing, when the API cannot be read, so
+# a transient API error is never mistaken for a restart.
+servers() {
+  keepers=$(kubectl get pods -n "$NS" -l "clickhouse-keeper.altinity.com/chk=$NAME-keeper" -o json |
+    jq -er '.items[] | "\(.metadata.name) \(.metadata.uid) \(.status.containerStatuses[0].restartCount)"') || return 1
+  engines=$(server_starts) || return 1
+  printf '%s\n%s\n' "$engines" "$keepers" | sort
+}
+
+# rows <shard> <replica>: rows of the probe table on a server.
+rows() { qs "$1" "$2" "SELECT count() FROM default.upgrade_probe"; }
+
+# phase <backups|restores> <name>: the state of a Backup or Restore.
+phase() { kubectl get "$1.backup.openeverest.io" "$2" -n "$NS" -o jsonpath='{.status.state}'; }
+# from_backup_case <file>: applies a manifest of the backup case for this Instance.
+from_backup_case() {
+  sed "s/itest-ch-backup-full/$NAME-full/; s/itest-ch-backup-restore/$NAME-restore/; s/name: itest-ch-backup\$/name: $NAME/" \
+    "../backup/$1" | kubectl apply -f -
 }

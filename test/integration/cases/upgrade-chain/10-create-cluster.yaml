@@ -1,0 +1,58 @@
+# On the oldest bundle; the CI cluster is small: request less than the limits.
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: itest-ch-chain
+  namespace: default
+spec:
+  providerRef:
+    name: altinity-clickhouse
+  version: "24.8"
+  topology:
+    type: replicated
+  components:
+    engine:
+      type: clickhouse
+      replicas: 2
+      resources:
+        requests:
+          cpu: 100m
+          memory: 512Mi
+        limits:
+          cpu: "1"
+          memory: 1Gi
+      storage:
+        size: 10Gi
+    keeper:
+      type: clickhouse-keeper
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+      storage:
+        size: 5Gi
+---
+# The bundle that is not on the way from the oldest to the newest.
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: itest-ch-chain-255
+  namespace: default
+spec:
+  providerRef:
+    name: altinity-clickhouse
+  version: "25.5"
+  topology:
+    type: standalone
+  components:
+    engine:
+      type: clickhouse
+      resources:
+        requests:
+          cpu: 100m
+          memory: 512Mi
+        limits:
+          cpu: "1"
+          memory: 1Gi
+      storage:
+        size: 10Gi
