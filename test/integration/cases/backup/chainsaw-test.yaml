@@ -58,6 +58,18 @@ spec:
                 "INSERT INTO default.backup_test VALUES (42)"
     - name: backup
       try:
+        # A table that is not replicated: its row is on one replica only, so
+        # the backup must not report success without it.
+        - script:
+            timeout: 3m
+            content: sh ./local-table.sh create
+        - apply:
+            file: 15-backup-local-table.yaml
+        - assert:
+            file: 15-assert.yaml
+        - script:
+            timeout: 3m
+            content: sh ./local-table.sh drop
         - apply:
             file: 20-backup.yaml
         - assert:

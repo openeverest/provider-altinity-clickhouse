@@ -59,6 +59,8 @@ var _ controller.ProviderInterface = (*Provider)(nil)
 type Provider struct {
 	controller.BaseProvider
 	backupDataDeleter func(*controller.Context, *backupv1alpha1.Backup) (bool, error)
+	// unreplicatedTables replaces the query of the running cluster in tests.
+	unreplicatedTables func(*controller.Context) ([]string, error)
 }
 
 // New creates a new Provider instance.

@@ -586,7 +586,8 @@ The backup sidecars connect as a user of their own, `openeverest_backup`. Provid
 inside the pods only: with backups enabled, applications got `AUTHENTICATION_FAILED`. An
 Instance created by those versions recovers through a held
 [maintenance action](#maintenance-approval), which restarts one replica at a time.
-Until it is approved, backups go on as before and clients stay locked out.
+Until it is approved, backups go on as before, without the check for tables that are not
+replicated, and clients stay locked out.
 
 Recurring schedules are not advertised yet: Altinity 0.28's separate backup
 manager cannot use its cluster-wide namespace cache, so a
@@ -594,11 +595,31 @@ manager cannot use its cluster-wide namespace cache, so a
 reconcile. This remains tracked in #114. Time-based retention and
 point-in-time recovery are also not supported.
 
+A backup reads one replica of each shard, which has all rows of the replicated tables. Tables
+of other engines, such as `MergeTree`, may have different rows on each replica. With several
+replicas per shard, a backup therefore fails before it starts when such a table has rows, and
+its message names the tables. The provider asks ClickHouse for them over the client Service,
+so it must be able to reach it. Convert the tables to a `Replicated` engine, or accept that
+the backup has only the rows of the replica it reads:
+
+```yaml
+kind: Backup
+spec:
+  parameters:
+    allowNonReplicatedTables: true
+```
+
 On-demand backups set `deletionPolicy: Delete` by default. The provider
 deletes their remote data before removing the operator `ClickHouseBackup`;
 use `Retain` to keep the objects in storage. Restores accept a successful
 on-demand `Backup` from the same Instance. Cross-Instance restore is blocked by
 the same Altinity 0.28 cluster-wide backup cache limitation tracked in #114.
+
+With backups on, the `clickhouse-backup` sidecar of every ClickHouse pod serves its API on
+port `7171`, protected by a random password that is only in the Instance's
+`<instance>-auto-backup-secret`. Nothing outside the pod uses it. `requireTLS` closes it with
+the plaintext ports; otherwise close it with a NetworkPolicy of your own that allows the
+other ports.
 
 ### Maintenance approval
 

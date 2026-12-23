@@ -74,12 +74,32 @@ func (p *Provider) SyncBackup(c *controller.Context, backup *backupv1alpha1.Back
 	if backup.Status.Path == "" {
 		return controller.BackupExecutionStatus{State: backupv1alpha1.BackupStatePending, Message: "Waiting for the backup path"}, nil
 	}
+	// Only a Backup that has not started is checked. One that was refused stays
+	// so: the runtime syncs it again after a restart, when the table may be gone.
 	if backup.Status.OperatorBackupRef == nil {
+		if backup.Status.State == backupv1alpha1.BackupStateFailed {
+			return controller.BackupExecutionStatus{
+				State: backupv1alpha1.BackupStateFailed, Message: backup.Status.Message,
+			}, nil
+		}
 		if ready, err := backupUserReady(c); err != nil {
 			return controller.BackupExecutionStatus{}, err
 		} else if !ready {
 			return controller.BackupExecutionStatus{
 				State: backupv1alpha1.BackupStatePending, Message: "Waiting for the ClickHouse user of the backup sidecars",
+			}, nil
+		}
+		incomplete, err := p.checkBackupComplete(c, backup)
+		if err != nil {
+			return controller.BackupExecutionStatus{
+				State: backupv1alpha1.BackupStatePending,
+				Message: fmt.Sprintf("Waiting to check ClickHouse for non-replicated tables, which "+
+					"spec.parameters.allowNonReplicatedTables skips: %v", err),
+			}, nil
+		}
+		if incomplete != "" {
+			return controller.BackupExecutionStatus{
+				State: backupv1alpha1.BackupStateFailed, Message: "Not started: " + incomplete,
 			}, nil
 		}
 	}

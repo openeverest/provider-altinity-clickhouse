@@ -58,8 +58,17 @@ spec:
   parametersSchema:
     openAPIV3Schema:
       description: |-
-        ClickHouseBackupParameters describes per-Backup options. The provider
-        currently exposes full-cluster backups with no extra options.
+        ClickHouseBackupParameters describes per-Backup options. Backups cover the
+        full cluster.
+      properties:
+        allowNonReplicatedTables:
+          description: |-
+            AllowNonReplicatedTables backs up a cluster with several replicas per
+            shard even though some tables are not replicated. A backup reads one
+            replica of each shard, so rows of such a table that are only on another
+            replica are not in it. Set it when every replica has the same rows, or
+            when they can be lost. Otherwise such a backup fails before it starts.
+          type: boolean
       type: object
   providerManaged:
     limits:
@@ -77,8 +86,15 @@ spec:
       type: object
   uiSchema:
     backup:
-      components: {}
-      componentsOrder: []
+      components:
+        allowNonReplicatedTables:
+          fieldParams:
+            helperText: Rows of non-replicated tables that are only on another replica are not in the backup.
+            label: Allow non-replicated tables
+          path: allowNonReplicatedTables
+          uiType: toggle
+      componentsOrder:
+        - allowNonReplicatedTables
       label: Backup Configuration
     pitr:
       components: {}

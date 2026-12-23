@@ -18,9 +18,17 @@
 // +k8s:openapi-gen=true
 package clickhousebackup
 
-// ClickHouseBackupParameters describes per-Backup options. The provider
-// currently exposes full-cluster backups with no extra options.
-type ClickHouseBackupParameters struct{}
+// ClickHouseBackupParameters describes per-Backup options. Backups cover the
+// full cluster.
+type ClickHouseBackupParameters struct {
+	// AllowNonReplicatedTables backs up a cluster with several replicas per
+	// shard even though some tables are not replicated. A backup reads one
+	// replica of each shard, so rows of such a table that are only on another
+	// replica are not in it. Set it when every replica has the same rows, or
+	// when they can be lost. Otherwise such a backup fails before it starts.
+	// +optional
+	AllowNonReplicatedTables bool `json:"allowNonReplicatedTables,omitempty"`
+}
 
 // ClickHouseRestoreParameters describes per-Restore options. The provider
 // restores the complete selected backup.
