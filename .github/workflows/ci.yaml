@@ -122,13 +122,25 @@ jobs:
           echo "All copyright headers are present."
 
   helm-lint:
-    name: Helm lint
+    name: Helm lint (${{ matrix.helm }})
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        helm: [v3.22.2, v4.3.3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: ${{ matrix.helm }}
 
       - name: Lint Helm chart
         run: helm lint charts/provider-altinity-clickhouse
+
+      - name: Check the user IDs of the operator pods
+        run: |
+          helm repo add altinity https://helm.altinity.com
+          helm dependency build charts/provider-altinity-clickhouse
+          hack/check-chart-users.sh

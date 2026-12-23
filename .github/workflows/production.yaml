@@ -33,7 +33,11 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # Helm 3 and 4 apply subchart defaults differently; the integration
+      # workflow installs with Helm 3.
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: v4.3.3
 
       - name: Install k3d
         run: |
@@ -91,8 +95,6 @@ jobs:
         run: tilt ci -f dev/Tiltfile
         env:
           INSTALL_OPENEVEREST: "true"
-          OPERATOR_RUN_AS_USER: "65534"
-          OPERATOR_RUN_AS_GROUP: "65534"
 
       - name: Run production profile case
         run: make test-production

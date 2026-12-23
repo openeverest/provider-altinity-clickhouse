@@ -291,15 +291,13 @@ operator:
   # The provider chart owns the credentials Secret (see operatorCredentials).
   secret:
     create: false
-  # Hardened operator, metrics-exporter and CRD-hook pods. No user or group
-  # IDs, so OpenShift's restricted-v2 SCC assigns them. The images run as
-  # 'nobody' (operator, exporter) and root (CRD hook), which the kubelet can't
-  # verify as non-root: for the restricted Pod Security Standard on other
-  # clusters, also set runAsNonRoot: true and runAsUser: 65534 in
-  # podSecurityContext and crdHook.podSecurityContext.
+  # Hardened operator, metrics-exporter and CRD-hook pods. The operator chart
+  # runs them as user and group 65534 with runAsNonRoot: the kubelet cannot
+  # verify their images as non-root without a numeric user. OpenShift assigns
+  # the IDs itself and needs these unset, which only works from the values of
+  # the install: from Helm 4.2 on, a null here no longer removes a default of
+  # the operator chart. See "OpenShift" in the README.
   podSecurityContext:
-    runAsUser: null
-    runAsGroup: null
     seccompProfile:
       type: RuntimeDefault
   operator:
@@ -312,8 +310,6 @@ operator:
     containerSecurityContext: *operatorContainerSecurityContext
   crdHook:
     podSecurityContext:
-      runAsUser: null
-      runAsGroup: null
       seccompProfile:
         type: RuntimeDefault
     containerSecurityContext: *operatorContainerSecurityContext

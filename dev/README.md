@@ -124,20 +124,14 @@ The same test can run on an existing managed or physical cluster without
 creating a new test abstraction:
 
 ```bash
-K8S_CONTEXT=my-test-cluster \
-OPERATOR_RUN_AS_USER=65534 \
-OPERATOR_RUN_AS_GROUP=65534 \
-  tilt ci -f dev/Tiltfile
+K8S_CONTEXT=my-test-cluster tilt ci -f dev/Tiltfile
 make test-production
 ```
 
 Set `DOCKER_REGISTRY_URL` when the provider image must be pushed to a registry
-the external cluster can pull from. The numeric operator ID is optional on
-platforms that assign IDs through an SCC; use the values the external cluster
-requires. The test lowers only CPU, memory, and PVC sizes for constrained
-execution;
-it keeps the production preset's replica counts, topology spread, TLS mode, and
-NetworkPolicy assumptions unchanged.
+the external cluster can pull from. The test lowers only CPU, memory, and PVC
+sizes; it keeps the production preset's replica counts, topology spread, TLS
+mode, and NetworkPolicy assumptions unchanged.
 
 The GitHub workflow runs the k3d variant on `main`, on a nightly schedule, and
 on manual dispatch. The regular integration workflow stays single-node and

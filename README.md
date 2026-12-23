@@ -155,14 +155,9 @@ helm install provider-altinity-clickhouse \
   `presets` in the chart values; `provider.shortName` prefixes their names. Presets pin
   the provider's default [version](#versions) bundle, which a provider upgrade moves with
   the catalog, and reference no namespaced objects.
-- The chart pins no user or group IDs, so it runs under OpenShift's default `restricted-v2`
-  SCC, which assigns them from the namespace's range. The provider and its upgrade hook
-  also meet the `restricted` Pod Security Standard. The operator, metrics-exporter and
-  CRD-hook images run as `nobody` and root, which the kubelet can't verify as non-root; to
-  run them under the `restricted` standard outside OpenShift, add
-  `runAsNonRoot: true` and `runAsUser: 65534` to `operator.podSecurityContext` and
-  `operator.crdHook.podSecurityContext`. ClickHouse and Keeper pods set no security
-  context either: on OpenShift they run under the UID the SCC assigns.
+- The provider, the operator and the hooks meet the `restricted` Pod Security Standard. The
+  operator pods run as user 65534, the others as the user of their image. ClickHouse and
+  Keeper pods set no security context. OpenShift needs [extra values](#openshift).
 - With Helm or Flux, the install fails, before anything is applied, when the OpenEverest in
   the cluster does not serve the OpenEverest the chart is built for, and the error names the
   OpenEverest it needs. Argo CD, and any tool that applies pre-rendered manifests, renders the
@@ -190,6 +185,26 @@ helm uninstall provider-altinity-clickhouse --namespace everest-system
 ```
 
 Uninstalling the chart does **not** delete running `Instance` resources or their data.
+
+### OpenShift
+
+The default `restricted-v2` SCC assigns user and group IDs from the namespace's range and
+rejects pods that ask for others, so unset the IDs of the operator pods. Without these
+values the chart refuses to render on OpenShift:
+
+```bash
+helm install provider-altinity-clickhouse \
+  oci://ghcr.io/openeverest/charts/provider-altinity-clickhouse \
+  --version <version> --namespace everest-system \
+  --set operator.podSecurityContext.runAsUser=null \
+  --set operator.podSecurityContext.runAsGroup=null \
+  --set operator.crdHook.podSecurityContext.runAsUser=null \
+  --set operator.crdHook.podSecurityContext.runAsGroup=null
+```
+
+Helm releases before 3.17 ignore these values. Pass them on every upgrade too. Releases before `0.5.1` left the IDs unset by default, so
+upgrading from one of them on OpenShift needs these values for the first time. ClickHouse and
+Keeper pods run under the IDs the SCC assigns.
 
 ### Upgrading the provider
 

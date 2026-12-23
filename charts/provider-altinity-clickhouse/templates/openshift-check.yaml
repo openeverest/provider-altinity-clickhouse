@@ -1,0 +1,13 @@
+{{- /*
+Fails the render on OpenShift while the operator pods pin the operator chart's
+user ID, which the restricted-v2 SCC rejects: the install would otherwise hang
+on the CRD hook. Another ID, for an SCC that allows it, passes.
+*/ -}}
+{{- if .Capabilities.APIVersions.Has "security.openshift.io/v1" }}
+{{- $operator := .Values.operator | default dict }}
+{{- $pod := $operator.podSecurityContext | default dict }}
+{{- $hook := dig "crdHook" "podSecurityContext" dict $operator | default dict }}
+{{- if or (eq (toString $pod.runAsUser) "65534") (eq (toString $hook.runAsUser) "65534") }}
+{{- fail "OpenShift assigns user and group IDs itself. Install with: --set operator.podSecurityContext.runAsUser=null --set operator.podSecurityContext.runAsGroup=null --set operator.crdHook.podSecurityContext.runAsUser=null --set operator.crdHook.podSecurityContext.runAsGroup=null" }}
+{{- end }}
+{{- end }}
