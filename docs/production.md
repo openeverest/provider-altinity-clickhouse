@@ -67,7 +67,7 @@ The current release line is:
 
 | Provider | OpenEverest | Altinity operator | Kubernetes | ClickHouse bundles |
 |---|---|---|---|---|
-| `0.5.x` | `2.0.0-alpha.2` | `0.28.x` (bundled) | `1.32` - `1.34` | `26.8`, `26.3`, `25.3`, `25.5`, `24.8` |
+| `0.5.x` | `2.0.0-alpha.2` | `0.28.x` (bundled) | `1.36` - `1.38` | `26.8`, `26.3`, `25.3`, `25.5`, `24.8` |
 
 ClickHouse bundles and image pins are defined in
 [`definition/versions.yaml`](../definition/versions.yaml). Past-support

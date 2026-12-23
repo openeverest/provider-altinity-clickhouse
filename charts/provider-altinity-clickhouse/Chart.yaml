@@ -2,8 +2,8 @@ apiVersion: v2
 name: provider-altinity-clickhouse
 description: A Helm chart for deploying the OpenEverest provider-altinity-clickhouse provider
 type: application
-version: 0.5.0
-appVersion: "0.5.0"
+version: 0.5.1
+appVersion: "0.5.1"
 keywords:
   - openeverest
   - provider
