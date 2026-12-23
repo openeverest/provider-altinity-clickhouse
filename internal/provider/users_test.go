@@ -184,12 +184,13 @@ func TestValidateCredentials(t *testing.T) {
 		data    map[string]string
 		wantErr string
 	}{
-		"valid":             {map[string]string{"password": "long-enough-password"}, ""},
-		"custom username":   {map[string]string{"username": "dba_1", "password": "long-enough-password"}, ""},
-		"short password":    {map[string]string{"password": "short"}, "at least 12 characters"},
-		"missing password":  {map[string]string{"username": "dba"}, "at least 12 characters"},
-		"reserved username": {map[string]string{"username": "default", "password": "long-enough-password"}, "reserved"},
-		"invalid username":  {map[string]string{"username": "dba-1", "password": "long-enough-password"}, "must start with a letter"},
+		"valid":                 {map[string]string{"password": "long-enough-password"}, ""},
+		"custom username":       {map[string]string{"username": "dba_1", "password": "long-enough-password"}, ""},
+		"short password":        {map[string]string{"password": "short"}, "at least 12 characters"},
+		"missing password":      {map[string]string{"username": "dba"}, "at least 12 characters"},
+		"reserved username":     {map[string]string{"username": "default", "password": "long-enough-password"}, "reserved"},
+		"backup sidecars' user": {map[string]string{"username": common.BackupUser, "password": "long-enough-password"}, "reserved"},
+		"invalid username":      {map[string]string{"username": "dba-1", "password": "long-enough-password"}, "must start with a letter"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			seeded := withUserSecretRef(newTestInstance("db", "ns", ""), "seed")

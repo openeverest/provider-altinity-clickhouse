@@ -235,11 +235,16 @@ func inputsHash(c *controller.Context) (string, error) {
 	}{spec.Version, spec.Topology, spec.Parameters, spec.Components, spec.Backup, restoreInput, credentials})
 }
 
-// specHash fingerprints a rendered object's spec.
+// specHash fingerprints a rendered object's spec, and what is applied with it.
 func specHash(obj client.Object) (string, error) {
 	raw, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj)
 	if err != nil {
 		return "", fmt.Errorf("fingerprint %s: %w", obj.GetName(), err)
+	}
+	if chi, ok := obj.(*chiv1.ClickHouseInstallation); ok && chi.Spec.Backup != nil {
+		// The user of the backup sidecars is not part of the CHI, but
+		// changing it is applied, and held, like a change of the CHI.
+		return hashJSON(map[string]any{"spec": raw["spec"], "backupUser": common.BackupUser})
 	}
 	return hashJSON(raw["spec"])
 }

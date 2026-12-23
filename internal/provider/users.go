@@ -174,7 +174,7 @@ func validateUserSecretData(data map[string][]byte) error {
 			return fmt.Errorf("username %q must start with a letter or underscore and contain only letters, digits and underscores", username)
 		}
 		switch username {
-		case "default", common.InterserverUser, "clickhouse_operator":
+		case "default", common.InterserverUser, common.BackupUser, "clickhouse_operator":
 			return fmt.Errorf("username %q is reserved", username)
 		}
 	}

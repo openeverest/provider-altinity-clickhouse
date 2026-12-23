@@ -19,9 +19,9 @@ import (
 	"encoding/hex"
 	"fmt"
 	"path"
-	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	chiv1 "github.com/altinity/clickhouse-operator/pkg/apis/clickhouse.altinity.com/v1"
 	chtypes "github.com/altinity/clickhouse-operator/pkg/apis/common/types"
@@ -47,6 +47,14 @@ const (
 	backupConfigLabel     = "backup.openeverest.io/config"
 	backupStorageLabel    = "backup.openeverest.io/storage"
 	backupPodTemplateName = "default"
+
+	// backupUserAppliedAnnotation records, on the operator's credentials
+	// Secret, when the sidecars' configuration first named the backup user.
+	backupUserAppliedAnnotation = "backup.openeverest.io/user-applied-at"
+	// backupUserPropagationDelay is how long the pods may take to see the
+	// configuration of ClickHouse and of the sidecar, two volumes that the
+	// kubelet updates separately.
+	backupUserPropagationDelay = 2 * time.Minute
 )
 
 type backupStorageConfig struct {
@@ -254,7 +262,7 @@ func renderBackupStorageConfig(c *controller.Context, desired *backupStorageConf
 
 func backupStorageConfigApplied(c *controller.Context, desired *backupStorageConfig) (bool, error) {
 	secret := &corev1.Secret{}
-	name := c.Name() + "-" + common.CHIClusterName + "-backup-config"
+	name := backupSidecarConfigSecretName(c.Name())
 	if found, err := getOptional(c, secret, name); err != nil {
 		return false, err
 	} else if !found {
@@ -281,7 +289,15 @@ func backupStorageConfigApplied(c *controller.Context, desired *backupStorageCon
 		config.S3.AccessKey == credentials.AccessKeyID, nil
 }
 
-func ensureBackupOperatorCredentials(c *controller.Context) error {
+// ensureBackupOperatorCredentials gives the backup sidecars a ClickHouse user
+// of their own, through the Secret the operator generates for them. The
+// operator creates the user and takes it over completely: it may log in from
+// localhost only and loses its other rights. Releases before 0.5.1 named the
+// administrative user here, which locked every client out of ClickHouse; the
+// operator restores that user once the Secret names another one. It restarts
+// ClickHouse for that, so an existing cluster moves only when replace is set:
+// once the rollout gate let the provider's change through.
+func ensureBackupOperatorCredentials(c *controller.Context, replace bool) error {
 	desired, err := desiredBackupStorageConfig(c)
 	if err != nil || desired == nil {
 		return err
@@ -291,30 +307,119 @@ func ensureBackupOperatorCredentials(c *controller.Context) error {
 	if err != nil || !found {
 		return err
 	}
-	credentials := &corev1.Secret{}
-	if err := c.Get(credentials, credentialsSecretName(c.Name())); err != nil {
-		return fmt.Errorf("get ClickHouse credentials for backup sidecars: %w", err)
-	}
-	username := credentials.Data[common.CredentialsKeyUsername]
-	password := credentials.Data[common.CredentialsKeyPassword]
-	if len(username) == 0 || len(password) == 0 {
-		return fmt.Errorf("ClickHouse credentials for backup sidecars are incomplete")
-	}
-	changed := !slices.Equal(generated.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername], username) ||
-		!slices.Equal(generated.Data[chconfig.ClickHouseBackupSecretKeyClickHousePassword], password)
-	if !changed {
+	username := string(generated.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername])
+	if username == common.BackupUser && len(generated.Data[chconfig.ClickHouseBackupSecretKeyClickHousePassword]) > 0 {
 		return nil
+	}
+	if username != "" {
+		if !replace {
+			return nil
+		}
+		// An operation that is running keeps the credentials it started
+		// with, and would hang once ClickHouse no longer accepts them.
+		busy, err := backupOperationRunning(c)
+		if err != nil || busy {
+			return err
+		}
+	}
+	password, err := generatePassword(common.AppUserPasswordBytes)
+	if err != nil {
+		return fmt.Errorf("generate the password of the backup user: %w", err)
 	}
 	patch := client.MergeFrom(generated.DeepCopy())
 	if generated.Data == nil {
 		generated.Data = map[string][]byte{}
 	}
-	generated.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername] = slices.Clone(username)
-	generated.Data[chconfig.ClickHouseBackupSecretKeyClickHousePassword] = slices.Clone(password)
+	generated.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername] = []byte(common.BackupUser)
+	generated.Data[chconfig.ClickHouseBackupSecretKeyClickHousePassword] = []byte(password)
+	delete(generated.Annotations, backupUserAppliedAnnotation)
 	if err := c.Client().Patch(c.Context(), generated, patch); err != nil {
 		return fmt.Errorf("update operator backup credentials: %w", err)
 	}
 	return nil
+}
+
+// backupOperationRunning reports whether the operator is backing up or
+// restoring the Instance's cluster, or is about to.
+func backupOperationRunning(c *controller.Context) (bool, error) {
+	finished := func(status chiv1.OperationStatus) bool {
+		switch status.Phase {
+		case chiv1.OperationPhaseCompleted, chiv1.OperationPhaseFailed, chiv1.OperationPhaseAborted:
+			return true
+		default:
+			return false
+		}
+	}
+	backups := &chiv1.ClickHouseBackupList{}
+	if err := c.List(backups); err != nil {
+		return false, fmt.Errorf("list ClickHouseBackups: %w", err)
+	}
+	for i := range backups.Items {
+		if backups.Items[i].Spec.ClickHouseInstallation == c.Name() && !finished(backups.Items[i].Status.OperationStatus) {
+			return true, nil
+		}
+	}
+	restores := &chiv1.ClickHouseRestoreList{}
+	if err := c.List(restores); err != nil {
+		return false, fmt.Errorf("list ClickHouseRestores: %w", err)
+	}
+	for i := range restores.Items {
+		if restores.Items[i].Spec.ClickHouseInstallation == c.Name() && !finished(restores.Items[i].Status.OperationStatus) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// backupUserReady reports whether ClickHouse and the backup sidecars agree on
+// the user the sidecars connect as. A cluster still waiting to leave the
+// administrative user of earlier releases goes on with that one. An operation started earlier would retry its connection until
+// its deadline, a day later. The operator writes the user into the sidecars'
+// configuration after ClickHouse's; the pods then see both within
+// backupUserPropagationDelay.
+func backupUserReady(c *controller.Context) (bool, error) {
+	generated := &corev1.Secret{}
+	found, err := getOptional(c, generated, backupOperatorCredentialsSecretName(c.Name()))
+	if err != nil || !found {
+		return false, err
+	}
+	switch string(generated.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername]) {
+	case "":
+		return false, nil
+	case common.BackupUser:
+	default:
+		return true, nil
+	}
+	sidecar := &corev1.Secret{}
+	if found, err := getOptional(c, sidecar, backupSidecarConfigSecretName(c.Name())); err != nil || !found {
+		return false, err
+	}
+	var config struct {
+		ClickHouse struct {
+			Username string `json:"username"`
+			Password string `json:"password"`
+		} `json:"clickhouse"`
+	}
+	if err := yaml.Unmarshal(sidecar.Data[backupConfigKey], &config); err != nil {
+		return false, fmt.Errorf("decode generated backup Secret %q: %w", sidecar.Name, err)
+	}
+	if config.ClickHouse.Username != common.BackupUser ||
+		config.ClickHouse.Password != string(generated.Data[chconfig.ClickHouseBackupSecretKeyClickHousePassword]) {
+		return false, nil
+	}
+	now := time.Now().UTC()
+	if applied, err := time.Parse(time.RFC3339, generated.Annotations[backupUserAppliedAnnotation]); err == nil {
+		return now.Sub(applied) >= backupUserPropagationDelay, nil
+	}
+	patch := client.MergeFrom(generated.DeepCopy())
+	if generated.Annotations == nil {
+		generated.Annotations = map[string]string{}
+	}
+	generated.Annotations[backupUserAppliedAnnotation] = now.Format(time.RFC3339)
+	if err := c.Client().Patch(c.Context(), generated, patch); err != nil {
+		return false, fmt.Errorf("record when the backup user was applied: %w", err)
+	}
+	return false, nil
 }
 
 func applyBackupToCHI(c *controller.Context, spec *chiv1.ChiSpec) error {
@@ -405,6 +510,12 @@ func boundedBackupResourceName(name string, max int) string {
 
 func backupStorageSecretName(instance string) string {
 	return boundedBackupResourceName(instance+"-backup-storage", 253)
+}
+
+// backupSidecarConfigSecretName is the Secret the operator writes the
+// sidecars' configuration file into.
+func backupSidecarConfigSecretName(instance string) string {
+	return instance + "-" + common.CHIClusterName + "-backup-config"
 }
 
 func backupOperatorCredentialsSecretName(instance string) string {

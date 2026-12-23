@@ -141,9 +141,6 @@ func (p *Provider) Sync(c *controller.Context) error {
 	if err := ensureBackupStorageSecret(c); err != nil {
 		return err
 	}
-	if err := ensureBackupOperatorCredentials(c); err != nil {
-		return err
-	}
 	var syncErr error
 	switch topology {
 	case common.TopologyReplicated:
@@ -233,8 +230,12 @@ func (p *Provider) syncReplicated(c *controller.Context) error {
 // reports whether the operator has rolled it out. What follows the rollout,
 // removing the certificates of TLS turned off, waits until then.
 func applyCHI(c *controller.Context, gate *rolloutGate, chi *chiv1.ClickHouseInstallation) (bool, error) {
-	if _, err := gate.apply(c, chi, "chi"); err != nil {
+	applied, err := gate.apply(c, chi, "chi")
+	if err != nil {
 		return false, fmt.Errorf("apply ClickHouseInstallation: %w", err)
+	}
+	if err := ensureBackupOperatorCredentials(c, applied); err != nil {
+		return false, err
 	}
 
 	current := &chiv1.ClickHouseInstallation{}

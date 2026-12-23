@@ -320,6 +320,8 @@ Inside the cluster the provider also locks down what the operator leaves open:
 - the built-in `default` user gets a random password (it had none and accepted
   connections from every ClickHouse pod), so `clickhouse-client` inside a pod needs
   `--user admin --password …`;
+- backup sidecars connect as a user of their own, `openeverest_backup`, that can log in
+  from inside the pod only;
 - replicas authenticate replication fetches (`interserver_http_credentials`), and
   Distributed and `ON CLUSTER` queries with a shared cluster secret, which run as the
   initiating user.
@@ -578,6 +580,13 @@ spec:
       - storageRef:
           name: application-backups
 ```
+
+The backup sidecars connect as a user of their own, `openeverest_backup`. Provider
+0.4.2 and 0.5.0 gave them the administrative user instead, which then could log in from
+inside the pods only: with backups enabled, applications got `AUTHENTICATION_FAILED`. An
+Instance created by those versions recovers through a held
+[maintenance action](#maintenance-approval), which restarts one replica at a time.
+Until it is approved, backups go on as before and clients stay locked out.
 
 Recurring schedules are not advertised yet: Altinity 0.28's separate backup
 manager cannot use its cluster-wide namespace cache, so a

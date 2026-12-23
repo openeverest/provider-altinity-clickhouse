@@ -186,6 +186,9 @@ const (
 	// InterserverUser is the user replicas present on replication fetches.
 	InterserverUser = "interserver"
 
+	// BackupUser is the user the backup sidecars connect as.
+	BackupUser = "openeverest_backup"
+
 	// MinPasswordLength is the minimum length of a user-supplied password.
 	MinPasswordLength = 12
 
