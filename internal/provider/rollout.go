@@ -72,7 +72,8 @@ func newRolloutGate(c *controller.Context, rendered ...client.Object) (*rolloutG
 	if err := c.Get(state, rolloutStateName(c.Name())); err == nil {
 		for k, v := range state.Data {
 			// Inputs recorded in an earlier format cannot be compared; see apply.
-			if !strings.HasSuffix(k, specSuffix) && !strings.HasSuffix(k, inputsSuffix) && k != targetKey {
+			if !strings.HasSuffix(k, specSuffix) && !strings.HasSuffix(k, inputsSuffix) &&
+				!strings.HasSuffix(k, doneSuffix) && k != targetKey {
 				continue
 			}
 			g.record[k] = string(v)
@@ -144,10 +145,21 @@ func (g *rolloutGate) apply(c *controller.Context, obj client.Object, key string
 	// Only with a change: a reconcile the provider triggers on its own may
 	// restart ClickHouse (the operator re-renders configuration such as the
 	// pod IPs), so an unchanged cluster applied without a task ID keeps
-	// none until its next change. The ID derives from the fingerprint.
+	// none until its next change.
 	changed := !unchanged && g.record[key+specSuffix] != ""
-	if !exists || changed || taskID(live).HasValue() {
+	switch previous := taskID(live); {
+	case !exists:
 		stampTaskID(obj, spec)
+	case changed:
+		// Derived from the task before it too: going back to an earlier
+		// rendering is a new task, not one the operator has already done.
+		id, err := hashJSON([]string{spec, previous.Value()})
+		if err != nil {
+			return false, err
+		}
+		stampTaskID(obj, id)
+	case previous.HasValue():
+		setTaskID(obj, *previous)
 	}
 	if err := c.Apply(obj); err != nil {
 		return false, err
@@ -161,7 +173,20 @@ func (g *rolloutGate) apply(c *controller.Context, obj client.Object, key string
 	if !unchanged {
 		g.record[targetKey] = g.token
 	}
+	if !exists || changed {
+		g.record[key+doneSuffix] = noTaskDone
+	}
 	return true, g.save(c)
+}
+
+// done records that the operator has rolled out the installation's task: its
+// status lists a task it aborted the same way.
+func (g *rolloutGate) done(c *controller.Context, key string, i installation) error {
+	if !i.rolledOut() || !i.taskID.HasValue() || g.record[key+doneSuffix] == i.taskID.Value() {
+		return nil
+	}
+	g.record[key+doneSuffix] = i.taskID.Value()
+	return g.save(c)
 }
 
 func (g *rolloutGate) save(c *controller.Context) error {
@@ -189,6 +214,10 @@ func rolloutStateName(instanceName string) string {
 const (
 	specSuffix   = ".spec"
 	inputsSuffix = ".inputs-v4"
+	// doneSuffix records the task the operator last rolled out, noTaskDone
+	// until it has. Releases before 0.5.2 did not record it.
+	doneSuffix = ".done"
+	noTaskDone = "none"
 	// targetKey records the approval token of the change last applied. A
 	// change applied in steps (see keeperWiring) shares one token, derived
 	// from where the steps lead, so its later steps go on without asking
@@ -255,10 +284,13 @@ const taskIDPrefix = "openeverest-"
 // stampTaskID names the rendering being applied in spec.taskID. The operator
 // records it in status.taskIDsCompleted once it has rolled that rendering
 // out, while status.status keeps reading Completed for the previous one
-// until it picks a change up (see rolledOut). The same rendering keeps the
-// same ID, so reapplying it is a no-op.
-func stampTaskID(obj client.Object, spec string) {
-	id := chtypes.Id(taskIDPrefix + spec[:16])
+// until it picks a change up (see rolledOut). Reapplying a rendering keeps its
+// ID, so that is a no-op.
+func stampTaskID(obj client.Object, hash string) {
+	setTaskID(obj, chtypes.Id(taskIDPrefix+hash[:16]))
+}
+
+func setTaskID(obj client.Object, id chtypes.Id) {
 	switch o := obj.(type) {
 	case *chiv1.ClickHouseInstallation:
 		o.Spec.TaskID = &id

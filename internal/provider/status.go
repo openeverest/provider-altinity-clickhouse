@@ -145,6 +145,9 @@ type observation struct {
 	// tls is true when TLS is on, and certificateIssued once cert-manager
 	// has first issued the server certificate.
 	tls, certificateIssued bool
+	// done holds what the provider recorded of the operator's progress, see
+	// doneSuffix.
+	done map[string][]byte
 	// hosts are the StatefulSets the operator runs for the ClickHouse hosts,
 	// one per host.
 	hosts []appsv1.StatefulSet
@@ -190,6 +193,12 @@ func observeCluster(c *controller.Context) (observation, error) {
 			return o, err
 		}
 	}
+
+	record := &corev1.Secret{}
+	if _, err := getOptional(c, record, rolloutStateName(c.Name())); err != nil {
+		return o, fmt.Errorf("read rollout state: %w", err)
+	}
+	o.done = record.Data
 
 	hosts := &appsv1.StatefulSetList{}
 	if err := c.List(hosts, client.MatchingLabels{common.LabelCHIName: c.Name()}); err != nil {
@@ -253,9 +262,9 @@ func observe(o observation) controller.Status {
 func (o observation) installations() []installation {
 	var list []installation
 	if o.replicated {
-		list = append(list, chkInstallation(o.chk))
+		list = append(list, chkInstallation(o.chk).withDone(o.done, "chk"))
 	}
-	return append(list, chiInstallation(o.chi))
+	return append(list, chiInstallation(o.chi).withDone(o.done, "chi"))
 }
 
 // waitingFor says what keeps the cluster from running what the Instance
@@ -290,7 +299,10 @@ type installation struct {
 	// completedTasks lists the tasks the operator finished, successfully or
 	// not.
 	completedTasks []string
-	hosts          int
+	// done is the task the operator last rolled out, "" when the release that
+	// applied it did not record it.
+	done  string
+	hosts int
 	// hostsCompleted and hostsFailed count the hosts the current reconcile
 	// has finished, and those it could not reconcile.
 	hostsCompleted, hostsFailed int
@@ -358,6 +370,18 @@ func (i installation) rolledOut() bool {
 	return i.exists && !i.deleting && i.state == chiv1.StatusCompleted && i.finished()
 }
 
+// rechecking reports whether the operator goes over a task it has rolled out
+// before, as it does for every installation when it starts.
+func (i installation) rechecking() bool {
+	return i.exists && !i.deleting && !i.suspended && i.state == chiv1.StatusInProgress && i.hostsFailed == 0 &&
+		i.taskID.HasValue() && i.finished() && (i.done == "" || i.done == i.taskID.Value())
+}
+
+func (i installation) withDone(record map[string][]byte, key string) installation {
+	i.done = string(record[key+doneSuffix])
+	return i
+}
+
 // aborted reports whether the operator gave up on the task the provider
 // applied last. An abort of an earlier task says nothing about the latest.
 func (i installation) aborted() bool {
@@ -388,7 +412,7 @@ func (i installation) waitingFor() string {
 		return fmt.Sprintf("%s is stopped on its %s object", i.component, i.kind)
 	case i.rolledOut() && i.hostsFailed > 0:
 		return fmt.Sprintf("The operator completed the change to %s without %d of its %d hosts", i.component, i.hostsFailed, i.hosts)
-	case i.rolledOut():
+	case i.rolledOut(), i.rechecking():
 		return ""
 	case i.suspended:
 		return fmt.Sprintf("%s is suspended on its %s object", i.component, i.kind)
