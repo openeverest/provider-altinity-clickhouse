@@ -244,8 +244,8 @@ Scales a replicated Instance from 2 to 3 replicas, back to 2 and to 3 again:
 
 Day-2 operations on a replicated Instance:
 
-1. A `configuration` change rolls out to both replicas (the operator restarts
-   ClickHouse one replica at a time).
+1. A `configuration` change that ClickHouse applies live reaches both replicas
+   without a restart; one that needs a restart restarts both, one at a time.
 2. A deleted ClickHouse pod comes back and catches up on rows written while
    it was down.
 3. Inserts succeed while a Keeper pod is down, and Keeper recovers.

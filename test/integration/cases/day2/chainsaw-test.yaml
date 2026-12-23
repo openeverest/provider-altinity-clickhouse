@@ -5,7 +5,7 @@ metadata:
 spec:
   description: |
     Day-2 operations on a running replicated Instance: a configuration change
-    rolls out to every replica; a deleted ClickHouse
+    reaches every replica, restarting ClickHouse only when the setting needs it; a deleted ClickHouse
     pod comes back and catches up on rows written meanwhile; writes go on
     while a Keeper pod is down; and growing the storage either expands the
     volumes or, when their StorageClass cannot expand them (as on the CI

@@ -910,6 +910,12 @@ Besides the shared component fields (`replicas`, `resources`, `storage`, `servic
 | `podMonitor` | deprecated, ignored | [Monitoring](#monitoring) |
 | `storageReclaimPolicy` | `Retain` (default), `Delete` | [Data retention](#data-retention) |
 
+ClickHouse applies some server settings live, such as `max_concurrent_queries`, up to two
+minutes after the Instance is `Ready` again; for the others the operator restarts one replica at a time. The column `changeable_without_restart` of
+`system.server_settings` tells which. If you run the operator separately, give it the
+`ClickHouseOperatorConfiguration` of this chart, without which it restarts ClickHouse with
+every change.
+
 The `keeper` component (`replicated` topology) takes `resources` and `storage`; see
 [ClickHouse Keeper](#clickhouse-keeper).
 

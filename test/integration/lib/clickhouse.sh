@@ -57,6 +57,14 @@ instance_ready() {
 
 ready() { instance_ready && [ "$(chi '{.status.status}')" = Completed ]; }
 
+# server_starts: "<pod> <uid> <restarts>" of every ClickHouse server, which
+# changes when a pod is replaced or the operator restarts ClickHouse in it.
+server_starts() {
+  kubectl get pods -n "$NS" -l "clickhouse.altinity.com/chi=$NAME" -o json |
+    jq -er '.items | sort_by(.metadata.name)[] | . as $p | .status.containerStatuses[] | select(.name == "clickhouse")
+      | "\($p.metadata.name) \($p.metadata.uid) \(.restartCount)"'
+}
+
 # patch_instance <json merge patch>: remembers the task ID of the applied
 # ClickHouseInstallation, which the provider renews with every change.
 patch_instance() {

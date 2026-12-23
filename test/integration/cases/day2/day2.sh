@@ -16,13 +16,25 @@ wait_until "the cluster lists 2 replicas" equals 2 replicas_in_cluster
 q 0 "CREATE TABLE t ON CLUSTER '{cluster}' (id UInt64) ENGINE = ReplicatedMergeTree('/clickhouse/tables/{shard}/t', '{replica}') ORDER BY id"
 q 0 "INSERT INTO t SELECT number FROM numbers(1000)"
 
-echo "== configuration change"
-# The operator restarts ClickHouse for setting changes, one replica at a time.
+echo "== configuration change that ClickHouse applies live"
+before=$(server_starts)
 patch_instance '{"spec":{"components":{"engine":{"parameters":{"configuration":"max_concurrent_queries: 150"}}}}}'
 wait_ready
-[ "$(setting 0)" = 150 ] || fail "replica 0 runs max_concurrent_queries=$(setting 0)"
-[ "$(setting 1)" = 150 ] || fail "replica 1 runs max_concurrent_queries=$(setting 1)"
-echo "ok: both replicas run the new setting"
+# Applied once the kubelet has updated the mounted configuration.
+wait_until "replica 0 runs the new setting" equals 150 setting 0
+wait_until "replica 1 runs the new setting" equals 150 setting 1
+[ "$(server_starts)" = "$before" ] || fail "ClickHouse restarted for a setting it applies live: $before, then $(server_starts)"
+echo "ok: nothing restarted"
+
+echo "== configuration change that needs a restart"
+patch_instance '{"spec":{"components":{"engine":{"parameters":{"configuration":"max_concurrent_queries: 150\nmax_connections: 2048"}}}}}'
+wait_ready
+for r in 0 1; do
+  got=$(q "$r" "SELECT value FROM system.server_settings WHERE name = 'max_connections'")
+  [ "$got" = 2048 ] || fail "replica $r runs max_connections=$got"
+  if server_starts | grep -qxF "$(echo "$before" | grep "^$(pod "$r") ")"; then fail "replica $r did not restart"; fi
+done
+echo "ok: both replicas restarted with the new setting"
 
 echo "== losing a ClickHouse pod"
 kubectl delete pod -n "$NS" "$(pod 1)" --wait=false
