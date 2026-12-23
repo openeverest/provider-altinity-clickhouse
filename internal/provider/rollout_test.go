@@ -435,7 +435,73 @@ func TestRolloutStampsTaskIDOnlyWithAChange(t *testing.T) {
 	stamped.Spec.TaskID = &id
 	applied, _ = syncStandalone(t, instance, stamped, state)
 	require.Len(t, applied, 1)
-	assert.True(t, applied[0].Spec.TaskID.HasValue())
+	assert.Equal(t, id.Value(), applied[0].Spec.TaskID.Value())
+}
+
+// Going back to an earlier rendering is a change like any other: with the task
+// ID it had the first time, it would read as rolled out right away.
+func TestRolloutStampsNewTaskIDWhenGoingBack(t *testing.T) {
+	first := newTestInstance("db", "ns", "")
+	second := newTestInstance("db", "ns", `{"configuration":"max_concurrent_queries: 150"}`)
+	live := completedCHI()
+	apply := func(instance, previous *corev1alpha1.Instance) string {
+		applied, _ := syncStandalone(t, instance, live, recordedState(t, previous))
+		require.Len(t, applied, 1)
+		live = completedCHI()
+		live.Spec.TaskID = applied[0].Spec.TaskID
+		return applied[0].Spec.TaskID.Value()
+	}
+
+	seen := []string{apply(first, second), apply(second, first)}
+	assert.NotContains(t, seen, apply(first, second))
+}
+
+func TestStatusStaysConvergedWhileOperatorRechecks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		done   string
+		change func(*operatorState)
+		want   bool
+	}{
+		"the task it rolled out":         {"task-2", func(*operatorState) {}, true},
+		"not recorded by an old release": {"", func(*operatorState) {}, true},
+		"the task it aborted, again":     {noTaskDone, func(*operatorState) {}, false},
+		"after another task":             {"task-1", func(*operatorState) {}, false},
+		"a new task":                     {"task-2", func(s *operatorState) { s.task = "task-3" }, false},
+		"no task ID to tell":             {"", func(s *operatorState) { s.task = "" }, false},
+		"a host it cannot reconcile":     {"task-2", func(s *operatorState) { s.failed = 1 }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := operatorState{state: chiv1.StatusInProgress, hosts: 2, task: "task-2", completed: "task-2", completedBefore: true,
+				errs: []string{"Update Service: recreate the service"}}
+			tc.change(&s)
+			state := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: rolloutStateName("db"), Namespace: "ns"}}
+			if tc.done != "" {
+				state.Data = map[string][]byte{"chi" + doneSuffix: []byte(tc.done)}
+			}
+			st, err := New().Status(newTestContext(t, newTestInstance("db", "ns", ""), chiIn(s), state))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, st.Converged, st.Message)
+		})
+	}
+}
+
+func TestRolloutRecordsTheTaskRolledOut(t *testing.T) {
+	instance := newTestInstance("db", "ns", "")
+	done := func(c *controller.Context) string { return string(rolloutState(t, c).Data["chi"+doneSuffix]) }
+
+	applied, c := syncStandalone(t, instance)
+	require.Len(t, applied, 1)
+	assert.Equal(t, noTaskDone, done(c))
+
+	state := rolloutState(t, c)
+	state.ResourceVersion = ""
+	task := operatorState{state: chiv1.StatusAborted, task: applied[0].Spec.TaskID.Value(), completed: applied[0].Spec.TaskID.Value()}
+	_, c = syncStandalone(t, instance, chiIn(task), state.DeepCopy())
+	assert.Equal(t, noTaskDone, done(c), "aborted")
+
+	task.state = chiv1.StatusCompleted
+	_, c = syncStandalone(t, instance, chiIn(task), state.DeepCopy())
+	assert.Equal(t, task.task, done(c))
 }
 
 func TestRolledOut(t *testing.T) {

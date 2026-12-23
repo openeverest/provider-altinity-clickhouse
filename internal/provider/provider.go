@@ -211,6 +211,10 @@ func (p *Provider) syncReplicated(c *controller.Context) error {
 	if err := c.Get(chk, keeperCRName(c.Name())); err != nil {
 		return controller.WaitForDuration("waiting for Keeper to initialize", 15*time.Second)
 	}
+	if err := gate.done(c, "chk", chkInstallation(chk)); err != nil {
+		return err
+	}
+
 	// ClickHouse needs a Keeper quorum to start, so hold the CHI until Keeper
 	// has rolled out.
 	if !chkInstallation(chk).rolledOut() {
@@ -243,6 +247,9 @@ func applyCHI(c *controller.Context, gate *rolloutGate, chi *chiv1.ClickHouseIns
 	current := &chiv1.ClickHouseInstallation{}
 	if err := c.Get(current, c.Name()); err != nil {
 		return false, controller.WaitForDuration("waiting for Altinity operator to provision ClickHouseInstallation", 15*time.Second)
+	}
+	if err := gate.done(c, "chi", chiInstallation(current)); err != nil {
+		return false, err
 	}
 	if err := reconcilePlaintextPolicy(c, current); err != nil {
 		return false, err
