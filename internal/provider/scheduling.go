@@ -47,6 +47,35 @@ func applySchedulingPolicy(spec *corev1.PodSpec, policy *commonv1alpha1.Scheduli
 	}
 }
 
+// spreadWithinShards makes the placement of a cluster with several shards of
+// several replicas count the pods of each shard on their own. Counting all
+// ClickHouse pods together, as with a single shard, balances them but may
+// still put every replica of one shard on the same node.
+//
+// It covers the default anti-affinity and the spread constraints without a
+// selector of their own. Other layouts render as before, so upgrading the
+// provider does not restart them.
+func spreadWithinShards(spec *corev1.PodSpec, policy *commonv1alpha1.SchedulingPolicy, l clusterLayout) {
+	if l.shards < 2 || l.replicas < 2 {
+		return
+	}
+	perShard := []string{common.LabelCHIShard}
+	if policy == nil || policy.Affinity == nil {
+		terms := spec.Affinity.PodAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution
+		for i := range terms {
+			terms[i].PodAffinityTerm.MatchLabelKeys = perShard
+		}
+	}
+	if policy == nil || policy.TopologySpreadConstraints == nil {
+		return
+	}
+	for i, declared := range *policy.TopologySpreadConstraints {
+		if declared.LabelSelector == nil && len(declared.MatchLabelKeys) == 0 {
+			spec.TopologySpreadConstraints[i].MatchLabelKeys = perShard
+		}
+	}
+}
+
 // applyKeeperSchedulingPolicy places the Keeper pods. The Keeper component can
 // add its own spread and affinity while retaining the engine's scheduler,
 // node selector, tolerations and node affinity unless it overrides them.

@@ -513,6 +513,11 @@ blocks scheduling — on a cluster with fewer nodes than replicas, some replicas
 a node. To guarantee one replica per node, set a required anti-affinity yourself; an
 explicit affinity, including an empty one (`affinity: {}`), replaces the default.
 
+With several shards of several replicas, the default and every `topologySpreadConstraints`
+entry without a `labelSelector` apply to each shard on its own, so they keep the replicas of
+a shard apart. Terms with a selector of your own are used as they are: to separate the
+replicas of a shard, add `matchLabelKeys: [clickhouse.altinity.com/shard]` to them.
+
 Keeper pods (`replicated` topology) always get the same preferred spreading among
 themselves and follow the engine's `schedulerName`, `nodeSelector`, `tolerations`
 and node affinity, so they land on the same node pool. The engine's pod

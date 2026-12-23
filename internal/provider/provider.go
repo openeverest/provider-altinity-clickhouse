@@ -510,6 +510,7 @@ func buildCHIWired(c *controller.Context, l clusterLayout, keeper keeperWiring) 
 	applyInterserverAuth(settings, cluster, secretName)
 	podSpec := corev1.PodSpec{Containers: []corev1.Container{container}}
 	applySchedulingPolicy(&podSpec, engine.SchedulingPolicy, podLabels)
+	spreadWithinShards(&podSpec, engine.SchedulingPolicy, l)
 
 	spec := chiv1.ChiSpec{
 		Configuration: &chiv1.Configuration{
