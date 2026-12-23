@@ -3,7 +3,7 @@
 # the resource/storage sizes so the same topology runs on local CI.
 set -eu
 
-NAME=itest-ch-production
+NAME=${NAME:-itest-ch-production}
 NS=${NAMESPACE:-default}
 
 ready=$(kubectl get nodes -o json | jq \

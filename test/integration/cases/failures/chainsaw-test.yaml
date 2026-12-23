@@ -1,0 +1,55 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: failures
+spec:
+  description: |
+    Take down parts of an Instance of the production preset one after another
+    while a client writes: ClickHouse and Keeper servers, the Keeper quorum,
+    the operator and the provider, a drained node, a lost node, and everything
+    at once. The Instance recovers by itself every time, and no row the client
+    saw committed is missing on any replica.
+  timeouts:
+    apply: 1m
+    assert: 15m
+    exec: 75m
+    cleanup: 5m
+  catch:
+    - script:
+        content: kubectl get nodes,instances,chi,chk,pods,pvc,pdb -A -o wide
+    - script:
+        content: kubectl logs -n default itest-ch-failures-writer --tail=100
+    - script:
+        content: kubectl logs -n default -l app.kubernetes.io/name=provider-altinity-clickhouse --tail=100
+    - script:
+        content: kubectl get events -n default --sort-by=.lastTimestamp | tail -60
+  steps:
+    - name: failures
+      try:
+        - script:
+            content: NAME=itest-ch-failures sh ../production/create-instance.sh
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: itest-ch-failures
+                namespace: default
+              status:
+                (conditions[?type == 'Ready'].status | [0]): "True"
+        - script:
+            content: sh ./failures.sh
+      finally:
+        - command:
+            entrypoint: kubectl
+            args: [delete, "pod/itest-ch-failures-writer", "configmap/itest-ch-failures-writer", -n, default, --ignore-not-found, --wait=false]
+        - command:
+            entrypoint: kubectl
+            args: [delete, instances.core.openeverest.io, itest-ch-failures, -n, default, --ignore-not-found, --wait=false]
+        # Volumes are retained by default; drop them so re-runs start empty.
+        - command:
+            entrypoint: kubectl
+            args: [delete, pvc, -n, default, -l, clickhouse.altinity.com/chi=itest-ch-failures, --ignore-not-found, --wait=false]
+        - command:
+            entrypoint: kubectl
+            args: [delete, pvc, -n, default, -l, clickhouse-keeper.altinity.com/chk=itest-ch-failures-keeper, --ignore-not-found, --wait=false]
