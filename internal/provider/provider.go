@@ -64,11 +64,14 @@ type Provider struct {
 	backupDataDeleter func(*controller.Context, *backupv1alpha1.Backup) (bool, error)
 	// unreplicatedTables replaces the query of the running cluster in tests.
 	unreplicatedTables func(*controller.Context) ([]string, error)
+	lostTables         *lostTables
 }
 
 // New creates a new Provider instance.
 func New() *Provider {
+	lost := &lostTables{}
 	p := &Provider{
+		lostTables: lost,
 		BaseProvider: controller.BaseProvider{
 			ProviderName: common.ProviderName,
 			SchemeFuncs: []func(*runtime.Scheme) error{
@@ -109,7 +112,7 @@ func New() *Provider {
 				// A volume that Kubernetes creates again for a replica, see
 				// keepNewVolumes.
 				controller.WatchExternal(&corev1.PersistentVolumeClaim{},
-					handler.EnqueueRequestsFromMapFunc(instanceForNewVolume), created()),
+					lost.requeueWith(handler.EnqueueRequestsFromMapFunc(instanceForNewVolume)), created()),
 				controller.WatchExternal(&backupv1alpha1.Restore{},
 					handler.EnqueueRequestsFromMapFunc(enqueueRestoreInstance)),
 			},
@@ -286,6 +289,9 @@ func (p *Provider) Cleanup(c *controller.Context) error {
 	l := log.FromContext(c.Context())
 	l.Info("Cleaning up ClickHouse instance", "name", c.Name())
 
+	if p.lostTables != nil {
+		p.lostTables.forget(c)
+	}
 	if err := syncReclaimPolicy(c); err != nil {
 		return err
 	}
