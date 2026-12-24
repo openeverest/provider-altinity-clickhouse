@@ -15,6 +15,7 @@
 package provider
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -36,9 +37,11 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/yaml"
 
 	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
@@ -103,6 +106,10 @@ func New() *Provider {
 				controller.WatchExternal(&corev1.Pod{},
 					handler.EnqueueRequestsFromMapFunc(instanceForPod),
 					podServingChanged()),
+				// A volume that Kubernetes creates again for a replica, see
+				// keepNewVolumes.
+				controller.WatchExternal(&corev1.PersistentVolumeClaim{},
+					handler.EnqueueRequestsFromMapFunc(instanceForNewVolume), created()),
 				controller.WatchExternal(&backupv1alpha1.Restore{},
 					handler.EnqueueRequestsFromMapFunc(enqueueRestoreInstance)),
 			},
@@ -155,6 +162,9 @@ func (p *Provider) Sync(c *controller.Context) error {
 	// Releases before the monitoring contract created a PodMonitor; remove it
 	// even while the CHI is still provisioning (syncErr may be a WaitError).
 	if err := deleteLegacyPodMonitor(c); err != nil {
+		return err
+	}
+	if err := keepNewVolumes(c); err != nil {
 		return err
 	}
 	return syncErr
@@ -353,6 +363,66 @@ func syncReclaimPolicy(c *controller.Context) error {
 		return err
 	}
 	return labelPVCs(c, client.MatchingLabels{common.LabelCHKName: keeperCRName(c.Name())}, common.LabelCHKReclaimPolicy, string(policy))
+}
+
+// keepNewVolumes labels the PVCs without a reclaim policy as Retain. When a
+// replica loses its volume, the StatefulSet controller creates a new PVC, which
+// has no such label until the operator reconciles it. Finding it at the end of
+// a reconcile that started without it, the operator would delete it: without a
+// label the policy is Delete to it, whatever the Instance says.
+//
+// The policy of the Instance is left to the operator and to syncReclaimPolicy.
+// A label that is there is never changed: it may be all that keeps the volume of
+// a replica removed under another policy.
+func keepNewVolumes(c *controller.Context) error {
+	for _, v := range []struct {
+		selector client.MatchingLabels
+		key      string
+	}{
+		{client.MatchingLabels{common.LabelCHIName: c.Name()}, common.LabelCHIReclaimPolicy},
+		{client.MatchingLabels{common.LabelCHKName: keeperCRName(c.Name())}, common.LabelCHKReclaimPolicy},
+	} {
+		pvcs := &corev1.PersistentVolumeClaimList{}
+		if err := c.List(pvcs, v.selector); err != nil {
+			return fmt.Errorf("list PVCs: %w", err)
+		}
+		for i := range pvcs.Items {
+			pvc := &pvcs.Items[i]
+			if pvc.Labels[v.key] != "" {
+				continue
+			}
+			patch := client.MergeFrom(pvc.DeepCopy())
+			pvc.Labels[v.key] = common.StorageReclaimPolicyRetain
+			if err := c.Client().Patch(c.Context(), pvc, patch); client.IgnoreNotFound(err) != nil {
+				return fmt.Errorf("label PVC %s: %w", pvc.Name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// instanceForNewVolume maps a PVC without a reclaim policy to its Instance.
+func instanceForNewVolume(_ context.Context, obj client.Object) []reconcile.Request {
+	labels := obj.GetLabels()
+	name := ""
+	if chi := labels[common.LabelCHIName]; chi != "" && labels[common.LabelCHIReclaimPolicy] == "" {
+		name = chi
+	} else if chk := labels[common.LabelCHKName]; chk != "" && labels[common.LabelCHKReclaimPolicy] == "" {
+		name = strings.TrimSuffix(chk, keeperCRName(""))
+	}
+	if name == "" {
+		return nil
+	}
+	return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: obj.GetNamespace(), Name: name}}}
+}
+
+// created passes only the events of new objects.
+func created() predicate.Predicate {
+	return predicate.Funcs{
+		UpdateFunc:  func(event.UpdateEvent) bool { return false },
+		DeleteFunc:  func(event.DeleteEvent) bool { return false },
+		GenericFunc: func(event.GenericEvent) bool { return false },
+	}
 }
 
 // patchVolumeClaimTemplates sets the reclaim policy on every volume claim

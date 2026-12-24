@@ -154,6 +154,12 @@ CREATE TABLE db.events ...
 
 Tables that are not replicated lose the rows of that replica.
 
+**A volume that is gone for good while its PVC is still there** (the PVC reads
+`Lost`) leaves the pod `Pending` and the Instance not `Ready`. The operator
+replaces the volume, but only when it next reconciles the installation: change the
+Instance. It takes 5 to 20 minutes, and the replica can come back without its
+tables, which needs the repair above.
+
 ## Backup and restore
 
 The shipped BackupClass supports:
