@@ -35,6 +35,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/managedfields"
 	"k8s.io/client-go/applyconfigurations"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -468,4 +469,54 @@ func TestCleanupAppliesCurrentReclaimPolicyBeforeDeleting(t *testing.T) {
 	currentPVC := &corev1.PersistentVolumeClaim{}
 	require.NoError(t, c.Get(currentPVC, "data-chi-db-clickhouse-0-0-0"))
 	assert.Equal(t, common.StorageReclaimPolicyRetain, currentPVC.Labels[common.LabelCHIReclaimPolicy])
+}
+
+func TestSyncKeepsNewVolumes(t *testing.T) {
+	for _, policy := range []string{common.StorageReclaimPolicyRetain, common.StorageReclaimPolicyDelete} {
+		t.Run("the Instance says "+policy, func(t *testing.T) {
+			var applied []*chiv1.ClickHouseInstallation
+			instance := newTestInstance("db", "ns", `{"storageReclaimPolicy":"`+policy+`"}`)
+			c := newInterceptedTestContext(t, captureCHIApply(t, &applied), instance,
+				newPVC("new", map[string]string{common.LabelCHIName: "db"}),
+				newPVC("new-keeper", map[string]string{common.LabelCHKName: "db-keeper"}),
+				newPVC("kept", map[string]string{common.LabelCHIName: "db", common.LabelCHIReclaimPolicy: "Delete"}),
+				newPVC("other", map[string]string{common.LabelCHIName: "db2"}),
+			)
+			if err := New().Sync(c); err != nil {
+				require.True(t, controller.IsWaitError(err), err)
+			}
+
+			label := func(name, key string) string {
+				pvc := &corev1.PersistentVolumeClaim{}
+				require.NoError(t, c.Get(pvc, name))
+				return pvc.Labels[key]
+			}
+			assert.Equal(t, "Retain", label("new", common.LabelCHIReclaimPolicy))
+			assert.Equal(t, "Retain", label("new-keeper", common.LabelCHKReclaimPolicy))
+			assert.Equal(t, "Delete", label("kept", common.LabelCHIReclaimPolicy), "a label that is there stays")
+			assert.Empty(t, label("other", common.LabelCHIReclaimPolicy))
+		})
+	}
+}
+
+func TestInstanceForNewVolume(t *testing.T) {
+	for name, tc := range map[string]struct {
+		labels map[string]string
+		want   string
+	}{
+		"ClickHouse":       {map[string]string{common.LabelCHIName: "db"}, "db"},
+		"Keeper":           {map[string]string{common.LabelCHKName: "db-keeper"}, "db"},
+		"already labeled":  {map[string]string{common.LabelCHIName: "db", common.LabelCHIReclaimPolicy: "Retain"}, ""},
+		"another's volume": {map[string]string{"app": "db"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			requests := instanceForNewVolume(t.Context(), newPVC("v", tc.labels))
+			if tc.want == "" {
+				assert.Empty(t, requests)
+				return
+			}
+			require.Len(t, requests, 1)
+			assert.Equal(t, types.NamespacedName{Namespace: "ns", Name: tc.want}, requests[0].NamespacedName)
+		})
+	}
 }
