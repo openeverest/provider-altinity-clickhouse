@@ -107,13 +107,28 @@ trap - EXIT
 recovered 60
 
 if [ -n "${NODE_STOP:-}" ] && [ -n "${NODE_START:-}" ]; then
-  begin "a node is lost"
+  # The worst node to lose: the one the operator and the provider run on, too.
+  spare=$(kubectl get nodes -o name | grep -vxF "node/$victim")
+  trap 'kubectl uncordon $spare' EXIT
+  kubectl cordon $spare
+  for d in "$operator" "$provider"; do
+    kubectl rollout restart deploy -n $d
+    kubectl rollout status deploy -n $d --timeout=5m
+  done
+  kubectl uncordon $spare
+  trap - EXIT
+
+  begin "a node is lost, with the operator and the provider on it"
   trap '$NODE_START "$victim"' EXIT
   $NODE_STOP "$victim"
   wait_until "the node is gone" sh -c "kubectl get node $victim | grep -q NotReady"
-  sleep 90
+  gone=$(now)
+  wait_until "the Instance is not Ready" equals False ready_status
+  noticed=$(($(now) - gone))
+  echo "the Instance reported it ${noticed}s after Kubernetes noticed"
+  [ "$noticed" -le 150 ] || fail "the status of the Instance stood still for ${noticed}s"
+  for d in "$operator" "$provider"; do kubectl rollout status deploy -n $d --timeout=3m; done
   wait_until "the client writes" writing
-  [ "$(ready_status)" != True ] || fail "the Instance is Ready without a node"
   $NODE_START "$victim"
   trap - EXIT
   recovered 60
