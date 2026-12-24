@@ -94,8 +94,18 @@ readinessProbe:
 # -- Node selector for pod scheduling
 nodeSelector: {}
 
-# -- Tolerations for pod scheduling
-tolerations: []
+# -- Tolerations for pod scheduling. The default ones move the provider off a
+# lost node after 30 seconds rather than the 5 minutes of Kubernetes: the status
+# of the Instances stands still without it. Keep them when you add your own.
+tolerations: &nodeLossTolerations
+  - key: node.kubernetes.io/not-ready
+    operator: Exists
+    effect: NoExecute
+    tolerationSeconds: 30
+  - key: node.kubernetes.io/unreachable
+    operator: Exists
+    effect: NoExecute
+    tolerationSeconds: 30
 
 # -- Affinity rules for pod scheduling
 affinity: {}
@@ -313,6 +323,8 @@ operator:
       seccompProfile:
         type: RuntimeDefault
     containerSecurityContext: *operatorContainerSecurityContext
+  # Off a lost node as fast as the provider, see tolerations above.
+  tolerations: *nodeLossTolerations
   # The provider reconciles Instances in any namespace and applies each
   # ClickHouseInstallation into the Instance's own namespace, so the operator
   # must run cluster-wide. Its ClusterRole-scoped RBAC (rbac.namespaceScoped:

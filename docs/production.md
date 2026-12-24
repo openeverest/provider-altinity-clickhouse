@@ -121,7 +121,9 @@ An Instance of the `clickhouse-production` preset (three ClickHouse replicas and
 three Keeper servers on different nodes) recovers by itself from the loss of:
 
 - a ClickHouse or a Keeper server;
-- a node, drained or lost;
+- a node, drained or lost, also the one the operator and the provider run on. The
+  status of the Instances stands still until the provider runs again on another
+  node, about a minute and a half after the loss;
 - the operator and the provider: ClickHouse goes on without them, and pods that
   die come back;
 - the Keeper quorum, or all pods at once, when their volumes survive.

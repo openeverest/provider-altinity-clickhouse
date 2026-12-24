@@ -129,8 +129,9 @@ another, while a client inserts through the client Service:
    change to the Instance that applies once they are back.
 3. A node drained for maintenance. The disruption budgets refuse to drain a
    second one meanwhile.
-4. A lost node, when `NODE_STOP` and `NODE_START` name commands that stop and
-   start one (`docker stop` and `docker start` with k3d).
+4. A lost node, with the operator and the provider on it, when `NODE_STOP` and
+   `NODE_START` name commands that stop and start one (`docker stop` and
+   `docker start` with k3d). The Instance must report it within 150 seconds.
 5. Everything at once.
 
 The Instance recovers by itself each time. Inserts never stop for more than a
