@@ -139,10 +139,12 @@ the same block, which ClickHouse then writes once.
 Not covered: losing several nodes for good, and network partitions.
 
 **Losing the volume of a replica needs a repair by hand.** The replica comes back
-with an empty volume and without tables, the Instance is `Ready`, and the client
-Service sends it queries, which fail with `UNKNOWN_TABLE`. For every replicated
-table, with the lost replica's name as `system.replicas` or the pod name without
-its last `-0` gives it:
+with an empty volume and without tables, and the client Service sends it queries,
+which fail with `UNKNOWN_TABLE`. After a minute or two the Instance is no longer
+`Ready`, with the reason `ReplicaLostTables` and the name of the replica; it stays
+`Available`, as the other replicas serve. It is `Ready` again within a minute of
+the repair. For every replicated table, with the name of the replica from that
+message:
 
 ```sql
 -- on a replica that has the table

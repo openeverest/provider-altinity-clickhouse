@@ -8,7 +8,8 @@ spec:
     while a client writes: ClickHouse and Keeper servers, the Keeper quorum,
     the operator and the provider, a drained node, a lost node, and everything
     at once. The Instance recovers by itself every time, and no row the client
-    saw committed is missing on any replica.
+    saw committed is missing on any replica. A replica that loses its volume is
+    reported until its tables are created again.
   timeouts:
     apply: 1m
     assert: 15m

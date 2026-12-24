@@ -151,3 +151,21 @@ for r in 0 1 2; do
   echo "replica $r: $got of $committed committed rows (rows, distinct)"
   [ "$got" = "$committed $committed" ] || fail "replica $r lost or repeated rows"
 done
+
+begin "a replica loses its volume"
+lost=chi-$NAME-clickhouse-0-2
+volume() { kubectl get pvc -n "$NS" "data-$lost-0" -o jsonpath='{.metadata.uid} {.metadata.deletionTimestamp}'; }
+before=$(volume)
+kubectl delete pvc -n "$NS" "data-$lost-0" --wait=false
+kubectl delete pod -n "$NS" "$lost-0" --grace-period=0 --force
+wait_until "the Instance reports it" equals ReplicaLostTables ready_reason
+message=$(kubectl get instances.core.openeverest.io "$NAME" -n "$NS" -o jsonpath='{.status.conditions[?(@.type=="Ready")].message}')
+echo "$message" | grep -q "$lost (1)" || fail "the message does not name the replica: $message"
+[ "$(volume)" != "$before" ] || fail "the replica still has its volume"
+kubectl get pvc -n "$NS" "data-$lost-0" -o json | jq -e '.metadata.labels["clickhouse.altinity.com/reclaimPolicy"] == "Retain"' >/dev/null || fail "the operator would delete the new volume"
+
+table=$(q 0 "SELECT create_table_query FROM system.tables WHERE database = 'default' AND name = 'failures' FORMAT TSVRaw")
+q 0 "SYSTEM DROP REPLICA '$lost' FROM TABLE default.failures"
+q 2 "$table"
+wait_until "the Instance is Ready after the repair" ready
+wait_until "the replica fetched every row" equals "$committed" q 2 "SELECT count() FROM default.failures WHERE id < $committed"

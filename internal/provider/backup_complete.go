@@ -116,6 +116,12 @@ func (p *Provider) checkBackupComplete(c *controller.Context, backup *backupv1al
 
 // unreplicatedTables runs unreplicatedTablesQuery on the Instance's cluster.
 func unreplicatedTables(c *controller.Context) ([]string, error) {
+	return queryCluster(c, clickHouseQueryTimeout, fmt.Sprintf(unreplicatedTablesQuery, common.CHIClusterName, layout(c).hosts()))
+}
+
+// queryCluster runs query as the administrative user on one of the replicas of
+// the Instance's cluster and returns the lines of its result.
+func queryCluster(c *controller.Context, timeout time.Duration, query string) ([]string, error) {
 	chi := &chiv1.ClickHouseInstallation{}
 	if err := c.Get(chi, c.Name()); err != nil {
 		return nil, fmt.Errorf("get ClickHouseInstallation: %w", err)
@@ -123,7 +129,7 @@ func unreplicatedTables(c *controller.Context) ([]string, error) {
 	// The ports of the running cluster: a change of the TLS mode may be held.
 	base := url.URL{Scheme: "http"}
 	port := common.HTTPPort
-	client := &http.Client{Timeout: clickHouseQueryTimeout}
+	client := &http.Client{Timeout: timeout}
 	if appliedTLSRequired(chi) {
 		base.Scheme, port = "https", common.HTTPSPort
 		roots := x509.NewCertPool()
@@ -135,7 +141,6 @@ func unreplicatedTables(c *controller.Context) ([]string, error) {
 	host := fmt.Sprintf("%s.%s.svc", clientServiceName(c.Name()), c.Namespace())
 	base.Host = net.JoinHostPort(host, strconv.Itoa(port))
 	username, password := readCredentials(c)
-	query := fmt.Sprintf(unreplicatedTablesQuery, common.CHIClusterName, layout(c).hosts())
 	return queryClickHouse(c, client, base.String(), username, password, query)
 }
 

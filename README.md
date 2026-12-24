@@ -711,6 +711,7 @@ A problem makes the `Instance` not `Ready`, with a reason that says what is wron
 | `SuspendedOutsideOpenEverest` | `spec.suspend` is set on one of them. The operator then leaves the object alone, and no change to the `Instance` reaches the cluster until it is unset. |
 | `FIPSValidationFailed`, `FIPSImagePolicyViolation`, `RootCAConflict`, `RootCASecretUnresolved`, `RemovedSecretRefSyntax`, `NoKeeperListener` | The operator refuses the spec it was given, and does not try again until it changes. |
 | `HostsFailed` | The operator completed the change the provider applied last without some of the hosts, whose StatefulSet it could not reconcile; the message quotes its latest error. It tries them again only when it next reconciles the installation. |
+| `ReplicaLostTables` | A replica runs on a new volume without the replicated tables the others have, as after losing its volume; the message names it. The other replicas serve, but queries sent to this one fail. [Repair it by hand](docs/production.md#failures). |
 | `EngineError` | The operator aborted the change the provider applied last; the message quotes its latest error. The operator tries again when a pod becomes ready, and with the next change. |
 
 The first two, and the operator refusing the spec, are reported as needing attention at once:

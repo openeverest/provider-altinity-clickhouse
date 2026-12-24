@@ -113,6 +113,9 @@ func (p *Provider) Status(c *controller.Context) (controller.Status, error) {
 	if o.chi != nil && (status.Converged || status.Available == controller.Available) {
 		status.ConnectionDetails = buildConnectionDetails(c, o.chi)
 	}
+	if p.lostTables != nil {
+		status = p.lostTables.report(c, status)
+	}
 	return status, nil
 }
 
