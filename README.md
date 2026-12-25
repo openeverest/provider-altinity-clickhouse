@@ -753,6 +753,37 @@ Since ClickHouse serves the metrics itself, adding or removing a destination res
 nothing. `status.monitoring.destinations` and the `MonitoringConfigured` and
 `MonitoringReady` conditions report each entry.
 
+#### Alerts and dashboard
+
+The chart ships alerts for the Prometheus Operator and a Grafana dashboard, both off by
+default:
+
+```yaml
+monitoring:
+  alerts:
+    enabled: true
+    labels:                  # whatever your Prometheus selects rules by
+      release: kube-prometheus-stack
+    backupMaxAgeHours: 0     # alert when the last backup is older; 0 is off
+  dashboard:
+    enabled: true
+```
+
+Every alert links to its [runbook](docs/runbooks.md). They cover availability, stuck changes,
+the Keeper quorum and latency, read-only and lagging replicas, rejected inserts, volumes that
+fill up or do not grow, backups, restores, and the operator and the provider themselves.
+
+They need three sources of metrics. Without one of them, its alerts stay silent:
+
+| Metrics | Where they come from |
+|---|---|
+| ClickHouse and Keeper | a monitoring destination on the Instance, as above |
+| Instances, backups and restores | the OpenEverest controller: `controller.metrics.serviceMonitor.enabled=true` in the OpenEverest chart |
+| volumes, operator and provider | kube-state-metrics and the kubelet, both part of kube-prometheus-stack |
+
+The operator has metrics of its own, among them how long backups take:
+`operator.serviceMonitor.enabled=true` scrapes them.
+
 Releases before the monitoring contract created a `PodMonitor` named
 `<instance>-metrics` for the engine's `podMonitor` parameter. On upgrade the provider
 deletes it; list a destination to keep the metrics flowing. The parameter is still

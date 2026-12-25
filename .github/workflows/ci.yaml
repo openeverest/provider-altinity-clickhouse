@@ -144,3 +144,25 @@ jobs:
           helm repo add altinity https://helm.altinity.com
           helm dependency build charts/provider-altinity-clickhouse
           hack/check-chart-users.sh
+
+  alerts:
+    name: Alerts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: v4.3.3
+
+      - name: Test the alerts
+        run: |
+          helm repo add altinity https://helm.altinity.com
+          helm dependency build charts/provider-altinity-clickhouse
+          make test-alerts

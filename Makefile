@@ -127,6 +127,10 @@ helm-template: ## Render Helm chart templates locally (dry-run).
 
 ##@ Testing
 
+.PHONY: test-alerts
+test-alerts: yq ## Test the alerts of the chart. PROMTOOL=<path> uses a local promtool instead of a container.
+	YQ=$(abspath $(YQ)) CONTAINER_TOOL=$(CONTAINER_TOOL) hack/test-alerts.sh
+
 .PHONY: test-integration
 test-integration: ## Run integration tests (chainsaw) against a running cluster.
 	chainsaw test $(INTEGRATION_CASES) --config test/integration/chainsaw-config.yaml
