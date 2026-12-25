@@ -17,6 +17,7 @@ package provider
 import (
 	"fmt"
 
+	chkv1 "github.com/altinity/clickhouse-operator/pkg/apis/clickhouse-keeper.altinity.com/v1"
 	chiv1 "github.com/altinity/clickhouse-operator/pkg/apis/clickhouse.altinity.com/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -30,33 +31,53 @@ import (
 )
 
 // MonitoringSources implements controller.MonitoringSourcesProvider.
-// ClickHouse serves OpenMetrics itself (metrics: Native in
-// definition/monitoring.yaml), so every engine pod always exposes the
-// endpoint and no exporter is switched on or off for a bound class. It is
-// published once the operator has finished reconciling the cluster at least
-// once, and stays published while later changes roll the pods, like the
-// connection details. Monitoring extensions turn it into scrape objects.
+// ClickHouse and Keeper serve OpenMetrics themselves (metrics: Native in
+// definition/monitoring.yaml), so no exporter is switched on or off for a bound
+// class. An endpoint is published once the operator has finished reconciling
+// the installation at least once, and stays published while later changes roll
+// the pods, like the connection details. Monitoring extensions turn it into
+// scrape objects.
 func (p *Provider) MonitoringSources(c *controller.Context) (*corev1alpha1.MonitoringSources, error) {
+	sources := &corev1alpha1.MonitoringSources{}
 	chi := &chiv1.ClickHouseInstallation{}
 	found, err := getOptional(c, chi, c.Name())
 	if err != nil {
 		return nil, err
 	}
-	sources := &corev1alpha1.MonitoringSources{}
-	if !found || len(chi.Status.GetTaskIDsCompleted()) == 0 {
+	if found && len(chi.Status.GetTaskIDsCompleted()) > 0 {
+		sources.Metrics = append(sources.Metrics, metricsEndpoint(c, common.ComponentEngine))
+	}
+	if c.Instance().GetTopologyType() != common.TopologyReplicated {
 		return sources, nil
 	}
-	sources.Metrics = []corev1alpha1.MetricsEndpoint{{
-		Component: common.ComponentEngine,
+	chk := &chkv1.ClickHouseKeeperInstallation{}
+	if found, err = getOptional(c, chk, keeperCRName(c.Name())); err != nil {
+		return nil, err
+	}
+	if found && len(chk.Status.GetTaskIDsCompleted()) > 0 && keeperServesMetrics(chk) {
+		sources.Metrics = append(sources.Metrics, metricsEndpoint(c, common.ComponentKeeper))
+	}
+	return sources, nil
+}
+
+func metricsEndpoint(c *controller.Context, component string) corev1alpha1.MetricsEndpoint {
+	return corev1alpha1.MetricsEndpoint{
+		Component: component,
 		PodSelector: map[string]string{
 			controller.InstanceLabel:  c.Name(),
-			controller.ComponentLabel: common.ComponentEngine,
+			controller.ComponentLabel: component,
 		},
 		Port:   intstr.FromString(common.MetricsPortName),
 		Path:   common.MetricsPath,
 		Scheme: "http",
-	}}
-	return sources, nil
+	}
+}
+
+// keeperServesMetrics reports whether chk was applied with the metrics endpoint:
+// a Keeper created by an earlier release gets it with an approved
+// maintenance action, as it restarts Keeper.
+func keeperServesMetrics(chk *chkv1.ClickHouseKeeperInstallation) bool {
+	return chk.Spec.Configuration != nil && chk.Spec.Configuration.Settings.Has("prometheus/port")
 }
 
 var _ controller.MonitoringSourcesProvider = (*Provider)(nil)

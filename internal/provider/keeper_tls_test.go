@@ -254,11 +254,13 @@ func TestKeeperPolicy(t *testing.T) {
 	policy := &networkingv1.NetworkPolicy{}
 	require.NoError(t, c.Get(policy, "db"+common.KeeperPolicySuffix))
 	assert.Equal(t, map[string]string{common.LabelCHKName: "db-keeper"}, policy.Spec.PodSelector.MatchLabels)
-	require.Len(t, policy.Spec.Ingress, 3)
-	assert.Equal(t, map[string]string{common.LabelCHIName: "db"}, policy.Spec.Ingress[0].From[0].PodSelector.MatchLabels)
-	assert.Equal(t, []int32{2181, 2281}, policyPorts(policy.Spec.Ingress[0].Ports))
-	assert.Equal(t, []int32{2181, 2281, 9444}, policyPorts(policy.Spec.Ingress[1].Ports))
-	assert.Empty(t, policy.Spec.Ingress[2].Ports, "the operator reaches every port")
+	require.Len(t, policy.Spec.Ingress, 4)
+	assert.Empty(t, policy.Spec.Ingress[0].From, "anyone may scrape the metrics")
+	assert.Equal(t, []int32{common.MetricsPort}, policyPorts(policy.Spec.Ingress[0].Ports))
+	assert.Equal(t, map[string]string{common.LabelCHIName: "db"}, policy.Spec.Ingress[1].From[0].PodSelector.MatchLabels)
+	assert.Equal(t, []int32{2181, 2281}, policyPorts(policy.Spec.Ingress[1].Ports))
+	assert.Equal(t, []int32{2181, 2281, 9444}, policyPorts(policy.Spec.Ingress[2].Ports))
+	assert.Empty(t, policy.Spec.Ingress[3].Ports, "the operator reaches every port")
 
 	require.NoError(t, reconcilePlaintextPolicy(c, withTLSMode(completedCHI(), definition.TLSModePrefer)))
 	found, err := getOptional(c, &networkingv1.NetworkPolicy{}, "db"+common.KeeperPolicySuffix)

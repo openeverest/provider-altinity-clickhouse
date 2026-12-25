@@ -682,8 +682,11 @@ func buildCHKWired(c *controller.Context, wiring keeperWiring) (*chkv1.ClickHous
 	}
 
 	container := corev1.Container{
-		Name:      common.ContainerKeeper,
-		Image:     image,
+		Name:  common.ContainerKeeper,
+		Image: image,
+		Ports: []corev1.ContainerPort{
+			{Name: common.MetricsPortName, ContainerPort: common.MetricsPort, Protocol: corev1.ProtocolTCP},
+		},
 		Resources: resources,
 	}
 
@@ -708,6 +711,7 @@ func buildCHKWired(c *controller.Context, wiring keeperWiring) (*chkv1.ClickHous
 		ObjectMeta: c.ObjectMeta(keeperCRName(c.Name())),
 		Spec: chkv1.ChkSpec{
 			Configuration: &chkv1.Configuration{
+				Settings: metricsSettings(chiv1.NewSettings()),
 				Clusters: []*chkv1.Cluster{
 					{
 						Name: common.CHKClusterName,
@@ -1006,6 +1010,18 @@ func storageManagement(c *controller.Context) chiv1.StorageManagement {
 	return chiv1.StorageManagement{PVCReclaimPolicy: chiv1.PVCReclaimPolicy(storageReclaimPolicy(c))}
 }
 
+// metricsSettings turns the native Prometheus endpoint on in the settings of
+// ClickHouse or Keeper.
+func metricsSettings(settings *chiv1.Settings) *chiv1.Settings {
+	settings.SetIfNotExists("prometheus/endpoint", chiv1.NewSettingScalar(common.MetricsPath))
+	settings.SetIfNotExists("prometheus/port", chiv1.NewSettingScalar(strconv.Itoa(common.MetricsPort)))
+	settings.SetIfNotExists("prometheus/metrics", chiv1.NewSettingScalar("true"))
+	settings.SetIfNotExists("prometheus/events", chiv1.NewSettingScalar("true"))
+	settings.SetIfNotExists("prometheus/asynchronous_metrics", chiv1.NewSettingScalar("true"))
+	settings.SetIfNotExists("prometheus/status_info", chiv1.NewSettingScalar("true"))
+	return settings
+}
+
 // resolveEngineSettings builds the ClickHouse server settings rendered into
 // config.d. It always enables the native Prometheus endpoint and layers the
 // user-supplied configuration on top (user values win on conflict).
@@ -1020,12 +1036,7 @@ func resolveEngineSettings(c *controller.Context, engine corev1alpha1.ComponentS
 		}
 	}
 
-	settings.SetIfNotExists("prometheus/endpoint", chiv1.NewSettingScalar(common.MetricsPath))
-	settings.SetIfNotExists("prometheus/port", chiv1.NewSettingScalar(strconv.Itoa(common.MetricsPort)))
-	settings.SetIfNotExists("prometheus/metrics", chiv1.NewSettingScalar("true"))
-	settings.SetIfNotExists("prometheus/events", chiv1.NewSettingScalar("true"))
-	settings.SetIfNotExists("prometheus/asynchronous_metrics", chiv1.NewSettingScalar("true"))
-	settings.SetIfNotExists("prometheus/status_info", chiv1.NewSettingScalar("true"))
+	metricsSettings(settings)
 
 	return settings, nil
 }

@@ -71,7 +71,7 @@ provider itself is covered under [Upgrading the provider](#upgrading-the-provide
 | Vertical scaling (CPU / memory) | ✅ | `spec.components.engine.resources` limits and requests; see [Resources](#resources) |
 | Version upgrades | ✅ | change `spec.version` to a newer bundle; downgrades are rejected; see [Upgrading ClickHouse](#upgrading-clickhouse) |
 | Custom configuration | ✅ | ClickHouse server settings via the engine component's `configuration` parameter |
-| Monitoring | ✅ | native OpenMetrics endpoint on every engine pod, published for monitoring extensions; send it to a destination through `spec.monitoring.destinations`, see [Monitoring](#monitoring) |
+| Monitoring | ✅ | native OpenMetrics endpoint on every ClickHouse and Keeper pod, published for monitoring extensions; send it to a destination through `spec.monitoring.destinations`, see [Monitoring](#monitoring) |
 | Authentication | ✅ | an administrative user, seeded from `spec.userSecretRef` or generated, with password rotation; `default` user and replica-to-replica traffic authenticated (see [Connecting](#connecting)) |
 | TLS | ✅ | opt-in per Instance via `spec.parameters.tls`: clients, distributed queries, replication and Keeper over TLS; bring your own CA as a cert-manager issuer or a certificate Secret; see [TLS](#tls) |
 | Pod scheduling | ✅ | `spec.components.engine.schedulingPolicy`; see [Pod placement](#pod-placement) |
@@ -355,7 +355,7 @@ certificate clients verify the server with under `ca.crt`.
 |---|---|
 | `disabled` (default) | The only ones: no TLS. |
 | `preferTLS` | Exposed alongside the secure ports. |
-| `requireTLS` | Not exposed: the client Service carries only `8443`/`9440`, and a NetworkPolicy (`<name>-plaintext`) lets only the Altinity operator and the Instance's own pods reach `8123`, `9000` and the interserver ports. Everyone can still reach the secure ports and the metrics endpoint (`9363`). Keeper, which authenticates no one, gets a NetworkPolicy too (`<name>-keeper-access`): only the Instance's ClickHouse pods (client ports), Keeper's own nodes (client and Raft ports) and the operator reach it. |
+| `requireTLS` | Not exposed: the client Service carries only `8443`/`9440`, and a NetworkPolicy (`<name>-plaintext`) lets only the Altinity operator and the Instance's own pods reach `8123`, `9000` and the interserver ports. Everyone can still reach the secure ports and the metrics endpoint (`9363`). Keeper, which authenticates no one, gets a NetworkPolicy too (`<name>-keeper-access`): only the Instance's ClickHouse pods (client ports), Keeper's own nodes (client and Raft ports) and the operator reach it, besides its metrics endpoint. |
 
 The plaintext ports stay open inside the cluster because the Altinity operator
 only talks to ClickHouse over plain HTTP. The NetworkPolicy is only enforced when
@@ -724,12 +724,15 @@ What the provider cannot know:
 
 ### Monitoring
 
-Every ClickHouse pod serves its metrics in the OpenMetrics format on port `9363`
+Every ClickHouse and Keeper pod serves its metrics in the OpenMetrics format on port `9363`
 (`/metrics`, named port `metrics`), plain HTTP even with TLS on. The provider declares
-this on the `Provider` (`spec.componentTypes.clickhouse.kind: clickhouse`,
-`spec.monitoring.componentTypes.clickhouse.metrics: Native`) and, once the cluster has
-come up, publishes the endpoint in the Instance's `status.monitoring.sources`. Keeper
-publishes no metrics yet.
+this on the `Provider` (`spec.monitoring.componentTypes.<type>.metrics: Native`) and, once
+the cluster has come up, publishes the endpoints in the Instance's
+`status.monitoring.sources`.
+
+A Keeper created by release 0.5.3 or earlier gets its endpoint with a rolling restart, which
+waits for [maintenance approval](#maintenance-approval). Until then only ClickHouse is
+published.
 
 The provider creates no scrape objects itself. Install a monitoring extension, such as
 [monitoring-prometheus](https://github.com/openeverest/monitoring-prometheus), create a

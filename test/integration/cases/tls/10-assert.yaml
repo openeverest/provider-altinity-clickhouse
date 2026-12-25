@@ -93,8 +93,9 @@ spec:
   podSelector:
     matchLabels:
       clickhouse-keeper.altinity.com/chk: itest-ch-tls-keeper
-  (ingress[0].ports[*].port): [2181, 2281]
-  (ingress[1].ports[*].port): [2181, 2281, 9444]
+  (ingress[0].ports[*].port): [9363]
+  (ingress[1].ports[*].port): [2181, 2281]
+  (ingress[2].ports[*].port): [2181, 2281, 9444]
 ---
 # requireTLS: the client Service carries only the secure ports...
 apiVersion: v1

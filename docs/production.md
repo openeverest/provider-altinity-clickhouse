@@ -28,7 +28,7 @@ The intended production profile is:
 | Disruption control | Altinity PDBs enabled |
 | Encryption | `requireTLS` |
 | Storage | A StorageClass with working expansion, retention, and recovery behavior appropriate to the environment |
-| Monitoring | A monitoring destination for ClickHouse; Keeper monitoring is not available yet |
+| Monitoring | A monitoring destination; it covers ClickHouse and Keeper |
 | Recovery | A tested S3-compatible backup storage and restore procedure; current support is limited as described below |
 
 The `clickhouse-production` preset follows the cluster-level parts of this
@@ -184,14 +184,13 @@ cluster.
 
 ## Observability
 
-Every ClickHouse pod publishes native OpenMetrics. OpenEverest can send those
+Every ClickHouse and Keeper pod publishes native OpenMetrics. OpenEverest can send those
 metrics to a configured monitoring destination, but the provider currently:
 
-- does not publish Keeper metrics;
 - does not ship production dashboards or alert rules;
 - does not expose complete storage-resize progress;
 - cannot infer all query, replication, or Keeper health from the upstream
   operator status.
 
-Keeper metrics, recovery signals, alerts, and runbooks remain tracked in
+Recovery signals, alerts, and runbooks remain tracked in
 [#58](https://github.com/openeverest/provider-altinity-clickhouse/issues/58).

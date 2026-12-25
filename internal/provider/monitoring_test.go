@@ -19,6 +19,7 @@ import (
 	"errors"
 	"testing"
 
+	chkv1 "github.com/altinity/clickhouse-operator/pkg/apis/clickhouse-keeper.altinity.com/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -71,6 +72,42 @@ func TestMonitoringSources(t *testing.T) {
 	}
 }
 
+// Keeper is published next to the engine, but not while it still runs without
+// the endpoint: one of an earlier release gets it with an approved maintenance
+// action.
+func TestMonitoringSourcesKeeper(t *testing.T) {
+	c := newTestContext(t, newReplicatedTestInstance(""))
+	rendered, err := buildCHKWired(c, keeperWiring{plaintext: true})
+	require.NoError(t, err)
+	withMetrics := func(s operatorState) *chkv1.ClickHouseKeeperInstallation {
+		chk := chkIn(s)
+		chk.Spec.Configuration = rendered.Spec.Configuration
+		return chk
+	}
+
+	for _, tc := range []struct {
+		name string
+		chk  *chkv1.ClickHouseKeeperInstallation
+		want []string
+	}{
+		{"Keeper being created", withMetrics(creating), []string{"engine"}},
+		{"Keeper of an earlier release", chkIn(completed), []string{"engine"}},
+		{"Keeper ready", withMetrics(completed), []string{"engine", "keeper"}},
+		{"Keeper updating", withMetrics(updating), []string{"engine", "keeper"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := New().MonitoringSources(newTestContext(t, newReplicatedTestInstance(""), chiIn(completed), tc.chk))
+			require.NoError(t, err)
+			var components []string
+			for _, m := range got.Metrics {
+				components = append(components, m.Component)
+				assert.Equal(t, m.Component, m.PodSelector[controller.ComponentLabel])
+			}
+			assert.Equal(t, tc.want, components)
+		})
+	}
+}
+
 // An error reading the cluster keeps the published sources.
 func TestMonitoringSourcesReadError(t *testing.T) {
 	boom := errors.New("boom")
@@ -87,13 +124,14 @@ func TestMonitoringSourcesReadError(t *testing.T) {
 
 // The runtime publishes an endpoint only for a component type that declares
 // a kind and metrics, and only with the Instance label in its pod selector.
-func TestProviderDeclaresEngineMetrics(t *testing.T) {
+func TestProviderDeclaresMetrics(t *testing.T) {
 	spec := testProvider(t).Spec
-	engineType := spec.Components[common.ComponentEngine].Type
-
-	assert.Equal(t, "clickhouse", spec.ComponentTypes[engineType].Kind)
 	require.NotNil(t, spec.Monitoring)
-	assert.Equal(t, corev1alpha1.MetricsSourceNative, spec.Monitoring.ComponentTypes[engineType].Metrics)
+	for component, kind := range map[string]string{common.ComponentEngine: "clickhouse", common.ComponentKeeper: "clickhouse-keeper"} {
+		componentType := spec.Components[component].Type
+		assert.Equal(t, kind, spec.ComponentTypes[componentType].Kind)
+		assert.Equal(t, corev1alpha1.MetricsSourceNative, spec.Monitoring.ComponentTypes[componentType].Metrics)
+	}
 	assert.Empty(t, spec.Monitoring.Integrations, "the provider renders no operator-native integration")
 }
 
