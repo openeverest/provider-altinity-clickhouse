@@ -1,9 +1,7 @@
 # Production contract
 
-This provider is still pre-alpha. It has no production support guarantee yet,
-and the OpenEverest v2 platform remains under active development. This
-document distinguishes configurations that are valid from the smaller profile
-the project intends to support for production at GA.
+This document distinguishes configurations that are valid from the smaller
+production profile.
 
 The distinction is intentional:
 
@@ -16,9 +14,6 @@ The provider does not reject a valid Instance merely because it is outside the
 production profile. OpenEverest reports the relevant tradeoffs as warning
 Events and admission warnings so users can deliberately choose a different
 availability or recovery model.
-
-Track the remaining GA work in
-[#121](https://github.com/openeverest/provider-altinity-clickhouse/issues/121).
 
 ## Production profile
 
@@ -33,7 +28,7 @@ The intended production profile is:
 | Disruption control | Altinity PDBs enabled |
 | Encryption | `requireTLS` |
 | Storage | A StorageClass with working expansion, retention, and recovery behavior appropriate to the environment |
-| Monitoring | A monitoring destination for ClickHouse; Keeper monitoring is a GA requirement but is not available yet |
+| Monitoring | A monitoring destination for ClickHouse; Keeper monitoring is not available yet |
 | Recovery | A tested S3-compatible backup storage and restore procedure; current support is limited as described below |
 
 The `clickhouse-production` preset follows the cluster-level parts of this
@@ -73,9 +68,6 @@ ClickHouse bundles and image pins are defined in
 [`definition/versions.yaml`](../definition/versions.yaml). Past-support
 versions remain available to existing Instances and produce deprecation
 warnings; they are not new production choices.
-
-GA requires a tested support and upgrade matrix rather than only a compatibility
-table.
 
 ## Upgrade contract
 
@@ -174,14 +166,14 @@ A backup reads one replica of each shard. On clusters with several replicas per
 shard it refuses to start while non-replicated tables have rows, because it
 could miss some of them.
 
-It does not yet provide production support for:
+It does not support:
 
 - scheduled backups or retention;
 - restore into a replacement Instance;
 - point-in-time recovery;
 - transactional consistency across multiple shards.
 
-The Altinity 0.28 backup API is experimental. Its backup-manager namespace
+The Altinity 0.28 backup-manager namespace
 cache currently blocks schedules and cross-Instance restore from this provider;
 both remain tracked in
 [#114](https://github.com/openeverest/provider-altinity-clickhouse/issues/114).
@@ -203,20 +195,3 @@ metrics to a configured monitoring destination, but the provider currently:
 
 Keeper metrics, recovery signals, alerts, and runbooks remain tracked in
 [#58](https://github.com/openeverest/provider-altinity-clickhouse/issues/58).
-
-## GA acceptance gate
-
-The provider is not production-ready until:
-
-- a compatibility and sequential-upgrade matrix is maintained and tested;
-- safe presets exist without rejecting valid permissive configurations;
-- a multi-node failure, NetworkPolicy, and upgrade matrix runs nightly;
-- every covered topology survives the documented single-node and
-  control-plane failure cases without undocumented data loss;
-- scheduled backups and replacement-Instance restore have automated restore
-  drills;
-- multi-shard backup consistency limits are enforced and documented;
-- Keeper, engine, backup, and restore have dashboards, alerts, and runbooks;
-- storage resize and reconciliation failures have actionable status;
-- a release candidate completes a sustained soak and an upgrade from the last
-  supported release.

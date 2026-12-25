@@ -1,15 +1,5 @@
 # Altinity ClickHouse Provider
 
-> [!WARNING]
-> **Pre-alpha.** OpenEverest v2 and this provider are under active development. CRD schemas,
-> chart values and defaults change frequently, including in breaking ways, and there is no
-> production support guarantee yet. See the [production contract](docs/production.md) for
-> the recommended profile, supported limitations, and explicit distinction between valid
-> and production-recommended configurations.
-
-<!-- Remove the pre-alpha banner and the status badge at v2 GA. -->
-
-[![Status](https://img.shields.io/badge/status-pre--alpha-orange)](https://github.com/openeverest/openeverest)
 [![CI](https://github.com/openeverest/provider-altinity-clickhouse/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/openeverest/provider-altinity-clickhouse/actions/workflows/ci.yaml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/openeverest/provider-altinity-clickhouse.svg)](https://pkg.go.dev/github.com/openeverest/provider-altinity-clickhouse)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
@@ -64,10 +54,9 @@ annotation of its `Chart.yaml`, which `make generate` writes. A Helm install on 
 that does not serve that version fails, and a build applied any other way waits, unready,
 until OpenEverest serves it; see [Installation](#installation).
 
-Compatibility describes whether the components can run together. It is not a production
-support claim. The [production contract](docs/production.md) defines the intended production
-profile, valid non-production configurations, upgrade boundaries, backup limits, and the
-remaining GA acceptance gates.
+Compatibility describes whether the components can run together. The
+[production contract](docs/production.md) defines the production profile, valid
+non-production configurations, upgrade boundaries and backup limits.
 
 ## Capabilities
 
@@ -563,9 +552,7 @@ the underlying volume outlives a deleted PVC.
 
 ### Backup and restore
 
-> [!IMPORTANT]
-> Altinity operator backup resources are experimental in 0.28. The provider
-> pins the operator and `clickhouse-backup` image versions together.
+The provider pins the operator and `clickhouse-backup` image versions together.
 
 The shipped `clickhouse-backup` `BackupClass` supports one S3 or
 S3-compatible `BackupStorage` per Instance, with `AccessKey` authentication:
