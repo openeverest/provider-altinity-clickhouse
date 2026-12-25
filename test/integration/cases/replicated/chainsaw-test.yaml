@@ -124,6 +124,26 @@ spec:
               done
               echo "row did not replicate to $P1 within $((RETRIES * SLEEP))s"
               exit 1
+    - name: delete-removes-volumes
+      try:
+        # No storageReclaimPolicy is set, so the ClickHouse and Keeper volumes
+        # go with the Instance.
+        - script:
+            timeout: 8m
+            content: |
+              set -eu
+              volumes() {
+                kubectl get pvc -n default -l clickhouse.altinity.com/chi=itest-ch-replicated -o name
+                kubectl get pvc -n default -l clickhouse-keeper.altinity.com/chk=itest-ch-replicated-keeper -o name
+              }
+              [ -n "$(volumes)" ] || { echo "no volumes before deletion"; exit 1; }
+              kubectl delete instances.core.openeverest.io itest-ch-replicated -n default --timeout=5m
+              i=0
+              while [ -n "$(volumes)" ]; do
+                i=$((i + 1))
+                [ "$i" -lt 24 ] || { echo "volumes left: $(volumes)"; exit 1; }
+                sleep 5
+              done
       finally:
         - command:
             entrypoint: kubectl
@@ -135,8 +155,7 @@ spec:
               - default
               - --ignore-not-found
               - --wait=false
-        # Volumes are retained by default (storageReclaimPolicy: Retain); drop
-        # them so re-runs on the same cluster start from empty storage.
+        # Drop any volumes left behind, so re-runs start from empty storage.
         - command:
             entrypoint: kubectl
             args:

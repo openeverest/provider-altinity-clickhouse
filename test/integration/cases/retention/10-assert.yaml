@@ -6,7 +6,6 @@ metadata:
 spec:
   templates:
     volumeClaimTemplates:
-      # storageReclaimPolicy defaults to Retain.
       - reclaimPolicy: Retain
 status:
   status: Completed

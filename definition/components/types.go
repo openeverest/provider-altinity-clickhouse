@@ -38,8 +38,8 @@ type ClickHouseParameters struct {
 
 	// StorageReclaimPolicy controls what happens to the data volumes (ClickHouse
 	// and, in the replicated topology, Keeper) when the Instance is deleted or a
-	// replica is removed. One of "Retain" (default) or "Delete". Retained volumes
-	// are re-attached when an Instance with the same name is created in the same
-	// namespace.
+	// replica is removed. One of "Delete" (default, also when unset) or "Retain".
+	// Retained volumes are re-attached when an Instance with the same name is
+	// created in the same namespace.
 	StorageReclaimPolicy string `json:"storageReclaimPolicy,omitempty"`
 }

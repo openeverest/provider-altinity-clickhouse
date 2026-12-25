@@ -22,6 +22,8 @@ spec:
           memory: 1Gi
       storage:
         size: 10Gi
+      parameters:
+        storageReclaimPolicy: Retain
     keeper:
       type: clickhouse-keeper
       resources:

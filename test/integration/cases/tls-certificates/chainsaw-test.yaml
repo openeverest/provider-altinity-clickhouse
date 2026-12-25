@@ -57,8 +57,7 @@ spec:
             content: |
               kubectl delete instances.core.openeverest.io -n default --ignore-not-found --wait=false \
                 itest-ch-issuer itest-ch-own itest-ch-external-only
-              # Volumes are retained by default (storageReclaimPolicy: Retain);
-              # drop them so re-runs on the same cluster start from empty storage.
+              # Drop any volumes left behind, so re-runs start from empty storage.
               kubectl delete pvc -n default --ignore-not-found --wait=false \
                 -l 'clickhouse.altinity.com/chi in (itest-ch-issuer, itest-ch-own)'
               kubectl delete pvc -n default --ignore-not-found --wait=false \

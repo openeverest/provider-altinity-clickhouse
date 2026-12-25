@@ -284,8 +284,8 @@ ui:
           path: spec.components.engine.parameters.storageReclaimPolicy
           fieldParams:
             label: "Data on deletion"
-            helperText: "Whether the ClickHouse and Keeper data volumes are kept or deleted when the instance is deleted or a replica is removed. Kept volumes are re-attached to a new instance with the same name and namespace."
-            defaultValue: "Retain"
+            helperText: "ClickHouse and Keeper data volumes are deleted when the instance is deleted or a replica is removed. Choose Keep (Retain) to keep them; kept volumes are re-attached to a new instance with the same name and namespace."
+            defaultValue: "Delete"
             options:
               - label: "Keep (Retain)"
                 value: "Retain"

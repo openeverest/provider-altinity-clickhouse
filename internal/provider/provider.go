@@ -989,13 +989,19 @@ func keeperVolumeClaimTemplate(chk *chkv1.ClickHouseKeeperInstallation) *chiv1.V
 	return nil
 }
 
-// storageReclaimPolicy returns the engine's storage reclaim policy, defaulting
-// to Retain so deleting an Instance never silently destroys its data.
+// storageReclaimPolicy returns the engine's storage reclaim policy. Retention is
+// opt-in: unset means Delete. Parameters that cannot be read and unknown values
+// keep the data.
 func storageReclaimPolicy(c *controller.Context) string {
 	engine := c.Instance().Spec.Components[common.ComponentEngine]
 	var params components.ClickHouseParameters
-	_ = c.TryDecodeComponentParameters(engine, &params)
-	if strings.EqualFold(params.StorageReclaimPolicy, common.StorageReclaimPolicyDelete) {
+	if engine.Parameters != nil && engine.Parameters.Raw != nil {
+		if err := c.DecodeComponentParameters(engine, &params); err != nil {
+			return common.StorageReclaimPolicyRetain
+		}
+	}
+	if params.StorageReclaimPolicy == "" ||
+		strings.EqualFold(params.StorageReclaimPolicy, common.StorageReclaimPolicyDelete) {
 		return common.StorageReclaimPolicyDelete
 	}
 	return common.StorageReclaimPolicyRetain

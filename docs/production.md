@@ -27,7 +27,7 @@ The intended production profile is:
 | Placement | Replicas spread across nodes; Keeper spread across nodes; zone spread where zones are available |
 | Disruption control | Altinity PDBs enabled |
 | Encryption | `requireTLS` |
-| Storage | A StorageClass with working expansion, retention, and recovery behavior appropriate to the environment |
+| Storage | A StorageClass with working expansion, retention, and recovery behavior appropriate to the environment; set `storageReclaimPolicy: Retain` to keep volumes when an Instance is deleted (the default, also in the presets, is `Delete`) |
 | Monitoring | A monitoring destination; it covers ClickHouse and Keeper |
 | Recovery | A tested S3-compatible backup storage and restore procedure; current support is limited as described below |
 

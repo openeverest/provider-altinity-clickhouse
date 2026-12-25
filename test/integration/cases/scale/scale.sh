@@ -1,7 +1,8 @@
 #!/bin/sh
-# Scales a replicated Instance up, down and back up under the default Retain
-# policy: a new replica gets the tables and their rows, a removed replica
-# keeps its volume and Keeper metadata, and it rejoins and catches up.
+# Scales a replicated Instance up, down and back up under the Retain policy:
+# a new replica gets the tables and their rows, a removed replica keeps its
+# volume and Keeper metadata, and it rejoins and catches up. The Instance is
+# then deleted and created again on the retained volumes.
 set -eu
 NAME=itest-ch-scale
 . ../../lib/clickhouse.sh
@@ -33,3 +34,12 @@ patch_instance '{"spec":{"components":{"engine":{"replicas":3}}}}'
 wait_ready
 wait_until "the returning replica caught up" equals 1100 q 2 "SELECT count() FROM t"
 wait_until "3 of 3 replicas active" equals 3/3 active
+
+echo "== delete and re-create on the retained volumes"
+kubectl delete instances.core.openeverest.io "$NAME" -n "$NS" --timeout=5m
+kubectl apply -f 10-create-cluster.yaml
+wait_until "the re-created Instance is Ready" ready
+wait_until "replica 0 has its rows" equals 1100 q 0 "SELECT count() FROM t"
+wait_until "replica 1 has its rows" equals 1100 q 1 "SELECT count() FROM t"
+wait_until "writes work again" q 0 "INSERT INTO t VALUES (2000)"
+wait_until "the write replicated" equals 1101 q 1 "SELECT count() FROM t"

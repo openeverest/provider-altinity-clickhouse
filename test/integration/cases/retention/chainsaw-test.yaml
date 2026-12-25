@@ -4,11 +4,11 @@ metadata:
   name: retention
 spec:
   description: |
-    Provision a standalone ClickHouse Instance with the default
-    storageReclaimPolicy (Retain), write data, delete the Instance and assert
-    the data PVC survives; recreate the Instance under the same name and
-    assert the data is back. Then switch the policy to Delete and assert the
-    PVC is removed together with the Instance.
+    Provision a standalone ClickHouse Instance with storageReclaimPolicy
+    Retain, write data, delete the Instance and assert the data PVC survives;
+    recreate the Instance under the same name and assert the data is back.
+    Then unset the policy and assert the PVC is removed together with the
+    Instance.
   catch:
     - script:
         content: kubectl -n $NAMESPACE get instance,chi,pvc -o yaml
@@ -74,10 +74,12 @@ spec:
               done
               echo "expected 3 retained rows, got: $rows"
               exit 1
-    - name: delete-policy-removes-pvc
+    - name: unset-policy-removes-pvc
       try:
-        - apply:
-            file: 40-set-delete.yaml
+        - script:
+            content: |
+              kubectl patch instances.core.openeverest.io itest-ch-retention -n default --type=json \
+                -p '[{"op":"remove","path":"/spec/components/engine/parameters"}]'
         - assert:
             file: 40-assert.yaml
         - script:

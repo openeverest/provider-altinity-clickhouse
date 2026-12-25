@@ -248,7 +248,10 @@ func TestStorageReclaimPolicy(t *testing.T) {
 		params string
 		want   chiv1.PVCReclaimPolicy
 	}{
-		{name: "defaults to Retain", want: chiv1.PVCReclaimPolicyRetain},
+		{name: "defaults to Delete", want: chiv1.PVCReclaimPolicyDelete},
+		{name: "unset among other parameters", params: `{"configuration":""}`, want: chiv1.PVCReclaimPolicyDelete},
+		{name: "unknown value keeps data", params: `{"storageReclaimPolicy":"Recycle"}`, want: chiv1.PVCReclaimPolicyRetain},
+		{name: "unreadable parameters keep data", params: `{"storageReclaimPolicy":1}`, want: chiv1.PVCReclaimPolicyRetain},
 		{name: "explicit Retain", params: `{"storageReclaimPolicy":"Retain"}`, want: chiv1.PVCReclaimPolicyRetain},
 		{name: "Delete", params: `{"storageReclaimPolicy":"Delete"}`, want: chiv1.PVCReclaimPolicyDelete},
 		{name: "case-insensitive", params: `{"storageReclaimPolicy":"delete"}`, want: chiv1.PVCReclaimPolicyDelete},
@@ -424,7 +427,7 @@ func TestCleanupDeletesKeeperOnlyAfterClickHouseIsGone(t *testing.T) {
 }
 
 func TestCleanupRetainKeepsPVCs(t *testing.T) {
-	c := newTestContext(t, newReplicatedTestInstance(""), cleanupPVCs()...)
+	c := newTestContext(t, newReplicatedTestInstance(`{"storageReclaimPolicy":"Retain"}`), cleanupPVCs()...)
 
 	require.NoError(t, New().Cleanup(c))
 
@@ -434,7 +437,7 @@ func TestCleanupRetainKeepsPVCs(t *testing.T) {
 }
 
 func TestCleanupDeletePurgesInstancePVCs(t *testing.T) {
-	c := newTestContext(t, newReplicatedTestInstance(`{"storageReclaimPolicy":"Delete"}`), cleanupPVCs()...)
+	c := newTestContext(t, newReplicatedTestInstance(""), cleanupPVCs()...)
 
 	require.NoError(t, New().Cleanup(c))
 
@@ -456,7 +459,7 @@ func TestCleanupAppliesCurrentReclaimPolicyBeforeDeleting(t *testing.T) {
 		common.LabelCHIName:          "db",
 		common.LabelCHIReclaimPolicy: common.StorageReclaimPolicyDelete,
 	})
-	c := newTestContext(t, newTestInstance("db", "ns", ""), chi, pvc)
+	c := newTestContext(t, newTestInstance("db", "ns", `{"storageReclaimPolicy":"Retain"}`), chi, pvc)
 
 	err := New().Cleanup(c)
 	require.True(t, controller.IsWaitError(err), "expected a WaitError, got %v", err)
@@ -469,6 +472,19 @@ func TestCleanupAppliesCurrentReclaimPolicyBeforeDeleting(t *testing.T) {
 	currentPVC := &corev1.PersistentVolumeClaim{}
 	require.NoError(t, c.Get(currentPVC, "data-chi-db-clickhouse-0-0-0"))
 	assert.Equal(t, common.StorageReclaimPolicyRetain, currentPVC.Labels[common.LabelCHIReclaimPolicy])
+}
+
+// An Instance without the field, created while Retain was the default.
+func TestCleanupUnsetRemovesVolumesMarkedRetain(t *testing.T) {
+	pvc := newPVC("data-chi-db-clickhouse-0-0-0", map[string]string{
+		common.LabelCHIName:          "db",
+		common.LabelCHIReclaimPolicy: common.StorageReclaimPolicyRetain,
+	})
+	c := newTestContext(t, newTestInstance("db", "ns", ""), pvc)
+
+	require.NoError(t, New().Cleanup(c))
+
+	assert.False(t, pvcExists(t, c, "data-chi-db-clickhouse-0-0-0"))
 }
 
 func TestSyncKeepsNewVolumes(t *testing.T) {
