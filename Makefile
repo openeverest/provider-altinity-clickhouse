@@ -90,6 +90,8 @@ verify: ## Verify that generated files are up-to-date and the chart is stamped w
 .PHONY: bump
 bump: yq ## Set the provider release to VERSION in Chart.yaml and regenerate; commit the result, then tag vVERSION.
 	@if [ -z "$(VERSION)" ]; then echo "Usage: make bump VERSION=X.Y.Z"; exit 1; fi
+	@grep -qF '| `$(basename $(VERSION)).x`' README.md || { \
+		echo "README.md has no compatibility row for $(basename $(VERSION)).x: add it, the release fails without."; exit 1; }
 	$(YQ) -i '.version = "$(VERSION)" | .appVersion = "$(VERSION)"' $(CHART_DIR)/Chart.yaml
 	@$(MAKE) generate
 
