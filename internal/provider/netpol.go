@@ -121,8 +121,9 @@ func plaintextPolicy(c *controller.Context) (*networkingv1.NetworkPolicy, error)
 	}, nil
 }
 
-// keeperPolicy limits Keeper to the Instance's ClickHouse pods (client
-// ports), its own nodes (client and Raft ports) and the operator.
+// keeperPolicy lets anyone reach the metrics endpoint of Keeper, and limits the
+// rest to the Instance's ClickHouse pods (client ports), its own nodes (client
+// and Raft ports) and the operator.
 func keeperPolicy(c *controller.Context) (*networkingv1.NetworkPolicy, error) {
 	operator, err := operatorPeer()
 	if err != nil {
@@ -136,6 +137,7 @@ func keeperPolicy(c *controller.Context) (*networkingv1.NetworkPolicy, error) {
 			PodSelector: keeper,
 			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
 			Ingress: []networkingv1.NetworkPolicyIngressRule{
+				{Ports: tcpPorts(common.MetricsPort)},
 				{
 					From:  []networkingv1.NetworkPolicyPeer{{PodSelector: &clickhouse}},
 					Ports: tcpPorts(common.KeeperPort, common.KeeperSecurePort),

@@ -23,5 +23,7 @@ components:
 componentTypes:
   clickhouse:
     kind: clickhouse
+  clickhouse-keeper:
+    kind: clickhouse-keeper
   clickhouse-backup:
     kind: clickhouse-backup

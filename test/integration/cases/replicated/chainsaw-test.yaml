@@ -36,6 +36,28 @@ spec:
             file: 10-create-cluster.yaml
         - assert:
             file: 10-assert.yaml
+    - name: keeper-metrics
+      try:
+        - assert:
+            resource:
+              apiVersion: core.openeverest.io/v1alpha1
+              kind: Instance
+              metadata:
+                name: itest-ch-replicated
+                namespace: default
+              status:
+                monitoring:
+                  sources:
+                    (metrics[].component): [engine, keeper]
+        - script:
+            content: |
+              set -eu
+              leaders=0
+              for i in 0 1 2; do
+                kubectl get --raw "/api/v1/namespaces/default/pods/chk-itest-ch-replicated-keeper-keeper-0-$i-0:9363/proxy/metrics" > /tmp/itest-keeper-metrics
+                leaders=$((leaders + $(awk '$1 == "ClickHouseAsyncMetrics_KeeperIsLeader" { print $2 }' /tmp/itest-keeper-metrics)))
+              done
+              [ "$leaders" = 1 ] || { echo "$leaders of the 3 Keeper nodes say they lead"; exit 1; }
     - name: replication-check
       try:
         # chainsaw runs scripts with /bin/sh (dash on Debian) — POSIX sh only,

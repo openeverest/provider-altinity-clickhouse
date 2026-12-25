@@ -78,14 +78,14 @@ const (
 	// KeeperDataVolumeClaimTemplateName is the name of the volume claim template for Keeper storage.
 	KeeperDataVolumeClaimTemplateName = "keeper-data"
 
-	// MetricsPortName is the container/Service port name for the native
-	// ClickHouse Prometheus endpoint.
+	// MetricsPortName is the container port name for the native Prometheus
+	// endpoint of ClickHouse and Keeper.
 	MetricsPortName = "metrics"
 
-	// MetricsPort is the port the ClickHouse Prometheus endpoint listens on.
+	// MetricsPort is the port that endpoint listens on.
 	MetricsPort = 9363
 
-	// MetricsPath is the HTTP path of the ClickHouse Prometheus endpoint.
+	// MetricsPath is the HTTP path of that endpoint.
 	MetricsPath = "/metrics"
 
 	// LabelCHIName is the label the Altinity operator sets on ClickHouse pods,
