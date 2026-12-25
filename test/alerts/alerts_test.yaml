@@ -1,0 +1,190 @@
+# Unit tests of charts/provider-altinity-clickhouse/files/alerts.yaml, run by
+# `make test-alerts` on the rules as the chart renders them.
+#
+# default/db runs this provider and default/pg another one, whose series must
+# never fire an alert here.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+
+tests:
+  - name: a healthy Instance, and another provider's broken one, fire nothing
+    interval: 1m
+    input_series: &healthy
+      - {series: 'openeverest_instance_info{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse"}', values: '1x600'}
+      - {series: 'openeverest_instance_info{openeverest_namespace="default",openeverest_instance="pg",openeverest_provider="other"}', values: '1x600'}
+      - {series: 'openeverest_instance_phase{openeverest_namespace="default",openeverest_instance="db",phase="Provisioned"}', values: '1x600'}
+      - {series: 'openeverest_instance_phase{openeverest_namespace="default",openeverest_instance="pg",phase="Provisioned"}', values: '1x600'}
+      - {series: 'openeverest_instance_condition{openeverest_namespace="default",openeverest_instance="db",condition="Available",status="true"}', values: '1x600'}
+      - {series: 'openeverest_instance_condition{openeverest_namespace="default",openeverest_instance="pg",condition="Available",status="true"}', values: '0x600'}
+      - {series: 'openeverest_instance_condition{openeverest_namespace="default",openeverest_instance="pg",condition="NeedsAttention",status="true"}', values: '1x600'}
+      - {series: 'openeverest_instance_component_replicas{openeverest_namespace="default",openeverest_instance="db",component="keeper",kind="desired"}', values: '3x600'}
+      - {series: 'openeverest_instance_component_replicas{openeverest_namespace="default",openeverest_instance="db",component="keeper",kind="ready"}', values: '3x600'}
+      - {series: 'up{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",openeverest_component="keeper",pod="k0"}', values: '1x600'}
+      - {series: 'up{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",openeverest_component="keeper",pod="k1"}', values: '1x600'}
+      - {series: 'up{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",openeverest_component="keeper",pod="k2"}', values: '0x600'}
+      - {series: 'ClickHouseAsyncMetrics_KeeperIsLeader{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="k0"}', values: '0x600'}
+      - {series: 'ClickHouseAsyncMetrics_KeeperIsLeader{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="k1"}', values: '1x600'}
+      - {series: 'ClickHouseProfileEvents_KeeperLatency{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="k1"}', values: '0+300x600'}
+      - {series: 'ClickHouseProfileEvents_KeeperRequestTotal{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="k1"}', values: '0+60x600'}
+      - {series: 'ClickHouseMetrics_ReadonlyReplica{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="c0"}', values: '0x600'}
+      - {series: 'ClickHouseAsyncMetrics_ReplicasMaxAbsoluteDelay{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="c0"}', values: '2x600'}
+      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="c0"}', values: '1x600'}
+      - {series: 'ClickHouseProfileEvents_RejectedInserts{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="c0"}', values: '7x600'}
+      - {series: 'openeverest_backups{openeverest_namespace="default",openeverest_instance="db",storage="s3",state="Failed"}', values: '3x600'}
+      - {series: 'openeverest_restores{openeverest_namespace="default",openeverest_instance="db",state="Failed"}', values: '1x600'}
+      - {series: 'openeverest_instance_last_successful_backup_timestamp_seconds{openeverest_namespace="default",openeverest_instance="db",storage="s3"}', values: '0+60x600'}
+      - {series: 'kubelet_volume_stats_available_bytes{namespace="default",persistentvolumeclaim="data-chi-db-clickhouse-0-0-0"}', values: '50x600'}
+      - {series: 'kubelet_volume_stats_capacity_bytes{namespace="default",persistentvolumeclaim="data-chi-db-clickhouse-0-0-0"}', values: '100x600'}
+      - {series: 'kubelet_volume_stats_available_bytes{namespace="other",persistentvolumeclaim="data-chi-db-clickhouse-0-0-0"}', values: '1x600'}
+      - {series: 'kubelet_volume_stats_capacity_bytes{namespace="other",persistentvolumeclaim="data-chi-db-clickhouse-0-0-0"}', values: '100x600'}
+      - {series: 'kube_persistentvolumeclaim_resource_requests_storage_bytes{namespace="default",persistentvolumeclaim="data-chi-db-clickhouse-0-0-0"}', values: '100x600'}
+      - {series: 'kube_persistentvolumeclaim_info{namespace="default",persistentvolumeclaim="data-chi-db-clickhouse-0-0-0",volumename="pv1"}', values: '1x600'}
+      - {series: 'kube_persistentvolume_capacity_bytes{persistentvolume="pv1"}', values: '100x600'}
+      - {series: 'kube_deployment_status_replicas_available{namespace="ns",deployment="provider-altinity-clickhouse"}', values: '1x600'}
+      - {series: 'kube_deployment_spec_replicas{namespace="ns",deployment="provider-altinity-clickhouse"}', values: '1x600'}
+    promql_expr_test:
+      - {expr: 'count(ALERTS)', eval_time: 9h, exp_samples: []}
+      - expr: clickhouse:volume_available:ratio
+        eval_time: 1h
+        exp_samples:
+          - {labels: 'clickhouse:volume_available:ratio{namespace="default",openeverest_instance="db",openeverest_namespace="default",persistentvolumeclaim="data-chi-db-clickhouse-0-0-0"}', value: 0.5}
+
+  - name: the state of the Instance
+    interval: 1m
+    input_series:
+      - &info {series: 'openeverest_instance_info{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse"}', values: '1x600'}
+      - {series: 'openeverest_instance_info{openeverest_namespace="default",openeverest_instance="new",openeverest_provider="altinity-clickhouse"}', values: '1x600'}
+      - {series: 'openeverest_instance_phase{openeverest_namespace="default",openeverest_instance="db",phase="Provisioned"}', values: '1x600'}
+      - {series: 'openeverest_instance_phase{openeverest_namespace="default",openeverest_instance="new",phase="Provisioned"}', values: '0x600'}
+      - {series: 'openeverest_instance_condition{openeverest_namespace="default",openeverest_instance="db",condition="Available",status="true"}', values: '0x600'}
+      - {series: 'openeverest_instance_condition{openeverest_namespace="default",openeverest_instance="new",condition="Available",status="true"}', values: '0x600'}
+      - {series: 'openeverest_instance_condition{openeverest_namespace="default",openeverest_instance="db",condition="NeedsAttention",status="true"}', values: '1x600'}
+      - {series: 'openeverest_instance_component_replicas{openeverest_namespace="default",openeverest_instance="db",component="keeper",kind="desired"}', values: '3x600'}
+      - {series: 'openeverest_instance_component_replicas{openeverest_namespace="default",openeverest_instance="db",component="keeper",kind="ready"}', values: '2x600'}
+    promql_expr_test:
+      # "new" is still being created.
+      - &firing
+        expr: 'count by (alertname, openeverest_instance) (ALERTS{alertstate="firing"})'
+        eval_time: 1m
+        exp_samples: []
+      - <<: *firing
+        eval_time: 3m
+        exp_samples: [{labels: '{alertname="ClickHouseUnavailable",openeverest_instance="db"}', value: 1}]
+      - <<: *firing
+        eval_time: 20m
+        exp_samples:
+          - {labels: '{alertname="ClickHouseUnavailable",openeverest_instance="db"}', value: 1}
+          - {labels: '{alertname="ClickHouseNeedsAttention",openeverest_instance="db"}', value: 1}
+          - {labels: '{alertname="ClickHousePodsNotReady",openeverest_instance="db"}', value: 1}
+
+  - name: Keeper without a leader, and with one node left
+    interval: 1m
+    input_series:
+      - {series: 'ClickHouseAsyncMetrics_KeeperIsLeader{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="k0"}', values: '1x20 0x20'}
+      - {series: 'ClickHouseAsyncMetrics_KeeperIsLeader{openeverest_namespace="default",openeverest_instance="two",openeverest_provider="altinity-clickhouse",pod="k0"}', values: '1x40'}
+      - {series: 'up{openeverest_namespace="default",openeverest_instance="two",openeverest_provider="altinity-clickhouse",openeverest_component="keeper",pod="k0"}', values: '1x40'}
+      - {series: 'up{openeverest_namespace="default",openeverest_instance="two",openeverest_provider="altinity-clickhouse",openeverest_component="keeper",pod="k1"}', values: '1x20 0x20'}
+      - {series: 'ClickHouseProfileEvents_KeeperLatency{openeverest_namespace="default",openeverest_instance="slow",openeverest_provider="altinity-clickhouse",pod="k0"}', values: '0+18000x40'}
+      - {series: 'ClickHouseProfileEvents_KeeperRequestTotal{openeverest_namespace="default",openeverest_instance="slow",openeverest_provider="altinity-clickhouse",pod="k0"}', values: '0+120x40'}
+      - {series: 'ClickHouseProfileEvents_KeeperLatency{openeverest_namespace="default",openeverest_instance="idle",openeverest_provider="altinity-clickhouse",pod="k0"}', values: '0+12000x40'}
+      - {series: 'ClickHouseProfileEvents_KeeperRequestTotal{openeverest_namespace="default",openeverest_instance="idle",openeverest_provider="altinity-clickhouse",pod="k0"}', values: '0+30x40'}
+    promql_expr_test:
+      - <<: *firing
+        eval_time: 19m
+        exp_samples: [{labels: '{alertname="ClickHouseKeeperSlow",openeverest_instance="slow"}', value: 1}]
+      - <<: *firing
+        eval_time: 25m
+        exp_samples:
+          - {labels: '{alertname="ClickHouseKeeperQuorumLost",openeverest_instance="db"}', value: 1}
+          - {labels: '{alertname="ClickHouseKeeperQuorumLost",openeverest_instance="two"}', value: 1}
+          - {labels: '{alertname="ClickHouseKeeperSlow",openeverest_instance="slow"}', value: 1}
+
+  - name: replication and inserts
+    interval: 1m
+    input_series:
+      - {series: 'ClickHouseMetrics_ReadonlyReplica{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="c0"}', values: '2x60'}
+      - {series: 'ClickHouseAsyncMetrics_ReplicasMaxAbsoluteDelay{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="c0"}', values: '301x60'}
+      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="c0"}', values: '0x10 1x50'}
+      - {series: 'ClickHouseProfileEvents_RejectedInserts{openeverest_namespace="default",openeverest_instance="db",openeverest_provider="altinity-clickhouse",pod="c0"}', values: '0+5x60'}
+    promql_expr_test:
+      - <<: *firing
+        eval_time: 15m
+        exp_samples:
+          - {labels: '{alertname="ClickHouseReplicaReadOnly",openeverest_instance="db"}', value: 1}
+          - {labels: '{alertname="ClickHouseReplicationLag",openeverest_instance="db"}', value: 1}
+          - {labels: '{alertname="ClickHouseReplicatedDataLoss",openeverest_instance="db"}', value: 1}
+          - {labels: '{alertname="ClickHouseInsertsRejected",openeverest_instance="db"}', value: 1}
+
+  - name: volumes that fill up, are full, and do not grow
+    interval: 1m
+    input_series:
+      - *info
+      - {series: 'openeverest_instance_info{openeverest_namespace="default",openeverest_instance="a-keeper-b",openeverest_provider="altinity-clickhouse"}', values: '1x600'}
+      - {series: 'kubelet_volume_stats_available_bytes{namespace="default",persistentvolumeclaim="data-chi-db-clickhouse-1-0-0"}', values: '10x60'}
+      - {series: 'kubelet_volume_stats_capacity_bytes{namespace="default",persistentvolumeclaim="data-chi-db-clickhouse-1-0-0"}', values: '100x60'}
+      - {series: 'kubelet_volume_stats_available_bytes{namespace="default",persistentvolumeclaim="keeper-data-chk-a-keeper-b-keeper-keeper-0-2-0"}', values: '1x60'}
+      - {series: 'kubelet_volume_stats_capacity_bytes{namespace="default",persistentvolumeclaim="keeper-data-chk-a-keeper-b-keeper-keeper-0-2-0"}', values: '100x60'}
+      - {series: 'kube_persistentvolumeclaim_resource_requests_storage_bytes{namespace="default",persistentvolumeclaim="data-chi-db-clickhouse-1-0-0"}', values: '200x60'}
+      - {series: 'kube_persistentvolumeclaim_info{namespace="default",persistentvolumeclaim="data-chi-db-clickhouse-1-0-0",volumename="pv1"}', values: '1x60'}
+      - {series: 'kube_persistentvolume_capacity_bytes{persistentvolume="pv1"}', values: '100x60'}
+    promql_expr_test:
+      - <<: *firing
+        eval_time: 40m
+        exp_samples:
+          - {labels: '{alertname="ClickHouseVolumeFillingUp",openeverest_instance="db"}', value: 1}
+          - {labels: '{alertname="ClickHouseVolumeFull",openeverest_instance="a-keeper-b"}', value: 1}
+          - {labels: '{alertname="ClickHouseVolumeResizeStuck",openeverest_instance="db"}', value: 1}
+
+  - name: backups and restores
+    interval: 1m
+    input_series:
+      - *info
+      # The first failure ever, seen by the old and the new pod of the controller.
+      - {series: 'openeverest_backups{openeverest_namespace="default",openeverest_instance="db",storage="s3",state="Failed",pod="a"}', values: '_x100 1x100'}
+      - {series: 'openeverest_backups{openeverest_namespace="default",openeverest_instance="db",storage="s3",state="Failed",pod="b"}', values: '_x100 1x100'}
+      - {series: 'openeverest_backups{openeverest_namespace="default",openeverest_instance="db",storage="s3",state="Running"}', values: '1x600'}
+      - {series: 'openeverest_restores{openeverest_namespace="default",openeverest_instance="db",state="Failed"}', values: '1x100 2x100'}
+      - {series: 'openeverest_instance_last_successful_backup_timestamp_seconds{openeverest_namespace="default",openeverest_instance="db",storage="s3"}', values: '-90000x600'}
+    promql_expr_test:
+      - <<: *firing
+        eval_time: 90m
+        exp_samples: [{labels: '{alertname="ClickHouseBackupTooOld",openeverest_instance="db"}', value: 1}]
+      - expr: 'ALERTS{alertstate="firing",alertname=~".*Failed"}'
+        eval_time: 110m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ClickHouseBackupFailed",alertstate="firing",openeverest_instance="db",openeverest_namespace="default",severity="warning"}', value: 1}
+          - {labels: 'ALERTS{alertname="ClickHouseRestoreFailed",alertstate="firing",openeverest_instance="db",openeverest_namespace="default",severity="critical"}', value: 1}
+      # An hour later the failure is old news.
+      - <<: *firing
+        eval_time: 390m
+        exp_samples:
+          - {labels: '{alertname="ClickHouseBackupStuck",openeverest_instance="db"}', value: 1}
+          - {labels: '{alertname="ClickHouseBackupTooOld",openeverest_instance="db"}', value: 1}
+    alert_rule_test:
+      - alertname: ClickHouseBackupFailed
+        eval_time: 110m
+        exp_alerts:
+          - exp_labels: {severity: warning, openeverest_namespace: default, openeverest_instance: db}
+            exp_annotations:
+              summary: A backup of default/db failed
+              description: 1 backups failed in the last hour. The message of the Backup says why.
+              runbook_url: https://github.com/openeverest/provider-altinity-clickhouse/blob/v@VERSION@/docs/runbooks.md#clickhousebackupfailed
+
+  - name: the operator and the provider
+    interval: 1m
+    input_series:
+      - {series: 'kube_deployment_status_replicas_available{namespace="ns",deployment="provider-altinity-clickhouse"}', values: '0x60'}
+      - {series: 'kube_deployment_spec_replicas{namespace="ns",deployment="provider-altinity-clickhouse"}', values: '1x60'}
+      - {series: 'kube_deployment_status_replicas_available{namespace="ns",deployment="provider-altinity-clickhouse-operator"}', values: '0x60'}
+      - {series: 'kube_deployment_spec_replicas{namespace="ns",deployment="provider-altinity-clickhouse-operator"}', values: '1x30 0x30'}
+    promql_expr_test:
+      - <<: *firing
+        eval_time: 15m
+        exp_samples:
+          - {labels: '{alertname="ClickHouseOperatorDown"}', value: 1}
+          - {labels: '{alertname="ClickHouseProviderDown"}', value: 1}
+      # Stopped on purpose.
+      - <<: *firing
+        eval_time: 45m
+        exp_samples: [{labels: '{alertname="ClickHouseProviderDown"}', value: 1}]

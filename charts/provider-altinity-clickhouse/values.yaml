@@ -262,6 +262,26 @@ compatibility:
     # that release is installed.
     coreVersion: ""
 
+# Alerts and a dashboard for the Instances of this provider. See "Alerts and
+# dashboard" in the README for the metrics they need.
+monitoring:
+  alerts:
+    # -- Create a PrometheusRule. Needs the CRDs of the Prometheus Operator.
+    enabled: false
+    # -- Additional labels, e.g. the ones your Prometheus selects rules by
+    labels: {}
+    # -- Alert when the last successful backup of an Instance is older than
+    # this. 0 turns the alert off: it also covers Instances that were backed up
+    # once by hand.
+    backupMaxAgeHours: 0
+  dashboard:
+    # -- Create a ConfigMap with the Grafana dashboard
+    enabled: false
+    # -- Additional labels. The default is what the dashboard sidecar of the
+    # Grafana chart looks for.
+    labels:
+      grafana_dashboard: "1"
+
 # Before `helm upgrade` applies anything, a hook Job runs the new provider
 # image against the live Instances and aborts the upgrade if one would be
 # stranded (its engine version removed from the new catalog, or the

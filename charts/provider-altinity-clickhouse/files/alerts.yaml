@@ -1,0 +1,200 @@
+# Rules of the PrometheusRule in templates/monitoring.yaml, which replaces the
+# @NAMES@. Every alert has a section of its name in docs/runbooks.md. Tests:
+# test/alerts, run with `make test-alerts`.
+#
+# Where the metrics come from:
+#   ClickHouse*              ClickHouse and Keeper, sent by a monitoring destination of the Instance
+#   openeverest_*            the controller of OpenEverest
+#   kube_*, kubelet_volume_* kube-state-metrics and the kubelet
+groups:
+  - name: clickhouse-volumes
+    rules:
+      # The share of every data volume that is free. The name of the volume claim
+      # says which Instance it belongs to.
+      - record: clickhouse:volume_available:ratio
+        expr: |
+          label_replace(label_replace(
+            kubelet_volume_stats_available_bytes{persistentvolumeclaim=~"(data-chi|keeper-data-chk)-.+"}
+              / kubelet_volume_stats_capacity_bytes{persistentvolumeclaim=~"(data-chi|keeper-data-chk)-.+"},
+            "openeverest_instance", "$1", "persistentvolumeclaim", "(?:data-chi|keeper-data-chk)-(.+?)(?:-clickhouse|-keeper-keeper)-[0-9]+-[0-9]+-[0-9]+"),
+            "openeverest_namespace", "$1", "namespace", "(.+)")
+          and on (openeverest_namespace, openeverest_instance) openeverest_instance_info{openeverest_provider="@PROVIDER@"}
+      - alert: ClickHouseVolumeFillingUp
+        expr: clickhouse:volume_available:ratio < 0.15 and clickhouse:volume_available:ratio >= 0.05
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: A volume of {{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} is filling up
+          description: "{{ $labels.persistentvolumeclaim }} has {{ $value | humanizePercentage }} free."
+      - alert: ClickHouseVolumeFull
+        expr: clickhouse:volume_available:ratio < 0.05
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: A volume of {{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} is almost full
+          description: "{{ $labels.persistentvolumeclaim }} has {{ $value | humanizePercentage }} free. Inserts fail when it is full."
+      - alert: ClickHouseVolumeResizeStuck
+        expr: |
+          label_replace(label_replace(
+            kube_persistentvolumeclaim_resource_requests_storage_bytes{persistentvolumeclaim=~"(data-chi|keeper-data-chk)-.+"}
+              * on (namespace, persistentvolumeclaim) group_left (volumename)
+              kube_persistentvolumeclaim_info{persistentvolumeclaim=~"(data-chi|keeper-data-chk)-.+", volumename!=""}
+              > on (volumename) group_left ()
+              label_replace(kube_persistentvolume_capacity_bytes, "volumename", "$1", "persistentvolume", "(.+)"),
+            "openeverest_instance", "$1", "persistentvolumeclaim", "(?:data-chi|keeper-data-chk)-(.+?)(?:-clickhouse|-keeper-keeper)-[0-9]+-[0-9]+-[0-9]+"),
+            "openeverest_namespace", "$1", "namespace", "(.+)")
+          and on (openeverest_namespace, openeverest_instance) openeverest_instance_info{openeverest_provider="@PROVIDER@"}
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: A volume of {{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} does not grow
+          description: "{{ $labels.persistentvolumeclaim }} was asked to grow to {{ $value | humanize1024 }}B more than 30 minutes ago and has not."
+
+  - name: clickhouse-instances
+    rules:
+      - alert: ClickHouseUnavailable
+        expr: |
+          max by (openeverest_namespace, openeverest_instance) (openeverest_instance_condition{condition="Available", status="true"}) == 0
+          and on (openeverest_namespace, openeverest_instance) openeverest_instance_phase{phase="Provisioned"} == 1
+          and on (openeverest_namespace, openeverest_instance) openeverest_instance_info{openeverest_provider="@PROVIDER@"}
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} is not available"
+          description: A shard has no replica that serves clients, or Keeper is down.
+      - alert: ClickHouseNeedsAttention
+        expr: |
+          max by (openeverest_namespace, openeverest_instance) (openeverest_instance_condition{condition="NeedsAttention", status="true"}) == 1
+          and on (openeverest_namespace, openeverest_instance) openeverest_instance_info{openeverest_provider="@PROVIDER@"}
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} needs attention"
+          description: A change does not go on, or something is wrong with the cluster. The conditions of the Instance say what.
+      - alert: ClickHousePodsNotReady
+        expr: |
+          max by (openeverest_namespace, openeverest_instance, component) (openeverest_instance_component_replicas{kind="ready"})
+          < max by (openeverest_namespace, openeverest_instance, component) (openeverest_instance_component_replicas{kind="desired"})
+          and on (openeverest_namespace, openeverest_instance) openeverest_instance_info{openeverest_provider="@PROVIDER@"}
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} runs with fewer pods than it should"
+          description: "Only {{ $value }} pods of the component {{ $labels.component }} are ready. The cluster may not survive losing another one."
+
+  - name: clickhouse-keeper
+    rules:
+      - alert: ClickHouseKeeperQuorumLost
+        expr: |
+          max by (k8s_cluster_id, openeverest_namespace, openeverest_instance) (ClickHouseAsyncMetrics_KeeperIsLeader{openeverest_provider="@PROVIDER@"}) == 0
+          or sum by (k8s_cluster_id, openeverest_namespace, openeverest_instance) (up{openeverest_provider="@PROVIDER@", openeverest_component="keeper"}) < 2
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: Keeper of {{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} has no quorum
+          description: Replicated tables are read-only until at least two of the three Keeper nodes work together.
+      # More than one request per second: on an idle cluster a single slow
+      # request makes the average.
+      - alert: ClickHouseKeeperSlow
+        expr: |
+          rate(ClickHouseProfileEvents_KeeperLatency{openeverest_provider="@PROVIDER@"}[5m])
+          / (rate(ClickHouseProfileEvents_KeeperRequestTotal{openeverest_provider="@PROVIDER@"}[5m]) > 1) > 100
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Keeper of {{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} is slow
+          description: "{{ $labels.pod }} takes {{ $value | humanize }} ms per request. Inserts into replicated tables wait for it."
+
+  - name: clickhouse-replication
+    rules:
+      - alert: ClickHouseReplicaReadOnly
+        expr: ClickHouseMetrics_ReadonlyReplica{openeverest_provider="@PROVIDER@"} > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} has read-only tables"
+          description: "{{ $value }} replicated tables on {{ $labels.pod }} accept no inserts."
+      - alert: ClickHouseReplicationLag
+        expr: ClickHouseAsyncMetrics_ReplicasMaxAbsoluteDelay{openeverest_provider="@PROVIDER@"} > 300
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: A replica of {{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} is behind
+          description: "{{ $labels.pod }} is {{ $value | humanizeDuration }} behind the others, so queries sent there miss the latest rows."
+      - alert: ClickHouseReplicatedDataLoss
+        expr: increase(ClickHouseProfileEvents_ReplicatedDataLoss{openeverest_provider="@PROVIDER@"}[15m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} lost data"
+          description: "{{ $labels.pod }} needs a data part that no replica has any more."
+      - alert: ClickHouseInsertsRejected
+        expr: increase(ClickHouseProfileEvents_RejectedInserts{openeverest_provider="@PROVIDER@"}[5m]) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} rejects inserts"
+          description: "{{ $labels.pod }} has too many parts to merge and refuses inserts with TOO_MANY_PARTS."
+
+  - name: clickhouse-backups
+    rules:
+      # More failures than an hour ago. max: while the controller restarts, two of
+      # its pods may report the same Backups.
+      - alert: ClickHouseBackupFailed
+        expr: |
+          sum by (openeverest_namespace, openeverest_instance) (max by (openeverest_namespace, openeverest_instance, storage, state) (openeverest_backups{state=~"Failed|Error"}))
+          - (sum by (openeverest_namespace, openeverest_instance) (max by (openeverest_namespace, openeverest_instance, storage, state) (openeverest_backups{state=~"Failed|Error"} offset 1h))
+             or 0 * sum by (openeverest_namespace, openeverest_instance) (max by (openeverest_namespace, openeverest_instance, storage, state) (openeverest_backups{state=~"Failed|Error"}))) > 0
+          and on (openeverest_namespace, openeverest_instance) openeverest_instance_info{openeverest_provider="@PROVIDER@"}
+        labels: {severity: warning}
+        annotations:
+          summary: A backup of {{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} failed
+          description: "{{ $value }} backups failed in the last hour. The message of the Backup says why."
+      - alert: ClickHouseBackupStuck
+        expr: |
+          sum by (openeverest_namespace, openeverest_instance) (openeverest_backups{state="Running"}) > 0
+          and on (openeverest_namespace, openeverest_instance) openeverest_instance_info{openeverest_provider="@PROVIDER@"}
+        for: 6h
+        labels: {severity: warning}
+        annotations:
+          summary: A backup of {{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} does not finish
+          description: Backups have been running for 6 hours without a break.
+      - alert: ClickHouseBackupTooOld
+        expr: |
+          time() - max by (openeverest_namespace, openeverest_instance) (openeverest_instance_last_successful_backup_timestamp_seconds) > @BACKUP_MAX_AGE_HOURS@ * 3600
+          and on (openeverest_namespace, openeverest_instance) openeverest_instance_info{openeverest_provider="@PROVIDER@"}
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} has no recent backup"
+          description: The last successful backup is older than @BACKUP_MAX_AGE_HOURS@ hours.
+      - alert: ClickHouseRestoreFailed
+        expr: |
+          sum by (openeverest_namespace, openeverest_instance) (max by (openeverest_namespace, openeverest_instance, state) (openeverest_restores{state=~"Failed|Error"}))
+          - (sum by (openeverest_namespace, openeverest_instance) (max by (openeverest_namespace, openeverest_instance, state) (openeverest_restores{state=~"Failed|Error"} offset 1h))
+             or 0 * sum by (openeverest_namespace, openeverest_instance) (max by (openeverest_namespace, openeverest_instance, state) (openeverest_restores{state=~"Failed|Error"}))) > 0
+          and on (openeverest_namespace, openeverest_instance) openeverest_instance_info{openeverest_provider="@PROVIDER@"}
+        labels: {severity: critical}
+        annotations:
+          summary: A restore of {{ $labels.openeverest_namespace }}/{{ $labels.openeverest_instance }} failed
+          description: The data may be incomplete. The message of the Restore says why it failed.
+
+  - name: clickhouse-control-plane
+    rules:
+      - alert: ClickHouseOperatorDown
+        expr: |
+          kube_deployment_status_replicas_available{namespace="@OPERATOR_NAMESPACE@", deployment="@OPERATOR@"} == 0
+          and kube_deployment_spec_replicas{namespace="@OPERATOR_NAMESPACE@", deployment="@OPERATOR@"} > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: The Altinity operator is down
+          description: ClickHouse goes on serving, but no change is applied and nothing is repaired.
+      - alert: ClickHouseProviderDown
+        expr: |
+          kube_deployment_status_replicas_available{namespace="@NAMESPACE@", deployment="@DEPLOYMENT@"} == 0
+          and kube_deployment_spec_replicas{namespace="@NAMESPACE@", deployment="@DEPLOYMENT@"} > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: The ClickHouse provider is down
+          description: ClickHouse goes on serving, but the status of the Instances stands still and changes wait.

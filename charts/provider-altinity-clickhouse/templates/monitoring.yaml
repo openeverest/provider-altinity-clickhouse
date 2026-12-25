@@ -1,0 +1,56 @@
+{{- with .Values.monitoring.alerts }}
+{{- if .enabled }}
+{{- $rules := $.Files.Get "files/alerts.yaml" }}
+{{- range $name, $value := dict
+  "PROVIDER" $.Values.provider.name
+  "NAMESPACE" $.Release.Namespace
+  "DEPLOYMENT" (include "provider-altinity-clickhouse.fullname" $)
+  "OPERATOR_NAMESPACE" (default $.Release.Namespace $.Values.operator.namespaceOverride)
+  "OPERATOR" (include "provider-altinity-clickhouse.operatorFullname" $)
+  "BACKUP_MAX_AGE_HOURS" (toString (int .backupMaxAgeHours)) }}
+{{- $rules = replace (printf "@%s@" $name) $value $rules }}
+{{- end }}
+{{- $groups := list }}
+{{- range (fromYaml $rules).groups }}
+{{- $kept := list }}
+{{- range .rules }}
+{{- if .alert }}
+{{- $_ := set .annotations "runbook_url" (printf "https://github.com/openeverest/provider-altinity-clickhouse/blob/v%s/docs/runbooks.md#%s" $.Chart.AppVersion (lower .alert)) }}
+{{- end }}
+{{- if not (and (eq (default "" .alert) "ClickHouseBackupTooOld") (le (int $.Values.monitoring.alerts.backupMaxAgeHours) 0)) }}
+{{- $kept = append $kept . }}
+{{- end }}
+{{- end }}
+{{- $groups = append $groups (dict "name" .name "rules" $kept) }}
+{{- end }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "provider-altinity-clickhouse.fullname" $ }}
+  labels:
+    {{- include "provider-altinity-clickhouse.labels" $ | nindent 4 }}
+    {{- with .labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    {{- toYaml $groups | nindent 4 }}
+{{- end }}
+{{- end }}
+{{- with .Values.monitoring.dashboard }}
+{{- if .enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "provider-altinity-clickhouse.fullname" $ }}-dashboard
+  labels:
+    {{- include "provider-altinity-clickhouse.labels" $ | nindent 4 }}
+    {{- with .labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+data:
+  clickhouse.json: |
+    {{- $.Files.Get "files/dashboard.json" | nindent 4 }}
+{{- end }}
+{{- end }}
