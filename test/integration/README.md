@@ -64,16 +64,17 @@ Provisions a replicated (2-replica) Instance and asserts:
    end-to-end, not just that both CRs reached `Completed`.
 5. Without a `schedulingPolicy`, both the CHI and the CHK pod templates carry
    the default preferred pod anti-affinity (hostname and zone), and both volume
-   claim templates carry the default `Retain` reclaim policy.
+   claim templates carry the default `Delete` reclaim policy.
+6. Deleting the Instance removes the ClickHouse and Keeper volumes.
 
 ### `retention`
 
-Provisions a standalone Instance with the default `storageReclaimPolicy` and:
+Provisions a standalone Instance with `storageReclaimPolicy: Retain` and:
 
 1. Writes rows, deletes the Instance and asserts the data PVC is retained.
 2. Recreates the Instance under the same name and asserts the rows are back.
-3. Switches `storageReclaimPolicy` to `Delete`, deletes the Instance and asserts
-   the PVC is removed.
+3. Unsets `storageReclaimPolicy`, deletes the Instance and asserts the PVC is
+   removed.
 
 ### `upgrade`
 
@@ -271,9 +272,11 @@ and replication after each step:
 Scales a replicated Instance from 2 to 3 replicas, back to 2 and to 3 again:
 
 1. The new replica gets the `ReplicatedMergeTree` table and its rows.
-2. With the default `Retain` policy, the removed replica keeps its PVC and its
+2. With the `Retain` policy, the removed replica keeps its PVC and its
    Keeper registration (3 total, 2 active), and writes continue.
 3. Scaled back up, it rejoins and catches up on the rows written meanwhile.
+4. Deleted and created again, the Instance comes back with its rows and accepts
+   writes.
 
 ### `day2`
 

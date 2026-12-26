@@ -35,7 +35,7 @@ spec:
     volumeClaimTemplates:
       # Keeper volumes follow the engine's (default) reclaim policy and are
       # sized by the keeper component.
-      - reclaimPolicy: Retain
+      - reclaimPolicy: Delete
         spec:
           resources:
             requests:
@@ -90,6 +90,6 @@ spec:
                         core.openeverest.io/instance: itest-ch-replicated
                         core.openeverest.io/provider: altinity-clickhouse
     volumeClaimTemplates:
-      - reclaimPolicy: Retain
+      - reclaimPolicy: Delete
 status:
   status: Completed

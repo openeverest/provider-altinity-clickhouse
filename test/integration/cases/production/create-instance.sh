@@ -18,6 +18,7 @@ kubectl get clusterinstancepreset clickhouse-production -o json \
       .spec.components.engine.resources.limits.cpu = "1"
       | .spec.components.engine.resources.limits.memory = "1Gi"
       | .spec.components.engine.storage.size = "5Gi"
+      | .spec.components.engine.parameters.storageReclaimPolicy = "Retain"
       | .spec.components.keeper.resources.limits.cpu = "250m"
       | .spec.components.keeper.resources.limits.memory = "512Mi"
       | .spec.components.keeper.storage.size = "3Gi"

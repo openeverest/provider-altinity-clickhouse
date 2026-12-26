@@ -40,8 +40,7 @@ spec:
               - default
               - --ignore-not-found
               - --wait=false
-        # Volumes are retained by default (storageReclaimPolicy: Retain); drop
-        # them so re-runs on the same cluster start from empty storage.
+        # Drop any volumes left behind, so re-runs start from empty storage.
         - command:
             entrypoint: kubectl
             args:

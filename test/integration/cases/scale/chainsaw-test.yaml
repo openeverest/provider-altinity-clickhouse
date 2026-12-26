@@ -5,9 +5,10 @@ metadata:
 spec:
   description: |
     Scale a replicated Instance from 2 to 3 replicas (the new replica gets the
-    tables and their rows), back to 2 (with the default Retain policy the
-    removed replica keeps its volume and its Keeper metadata, and writes
-    continue), and to 3 again (the replica rejoins and catches up).
+    tables and their rows), back to 2 (with the Retain policy the removed
+    replica keeps its volume and its Keeper metadata, and writes continue),
+    and to 3 again (the replica rejoins and catches up). Then delete the
+    Instance and create it again on the retained volumes.
   timeouts:
     exec: 30m
     cleanup: 5m
@@ -36,7 +37,7 @@ spec:
         - command:
             entrypoint: kubectl
             args: [delete, instances.core.openeverest.io, itest-ch-scale, -n, default, --ignore-not-found, --wait=false]
-        # Volumes are retained by default; drop them so re-runs start empty.
+        # The Instance retains its volumes; drop them so re-runs start empty.
         - command:
             entrypoint: kubectl
             args: [delete, pvc, -n, default, -l, clickhouse.altinity.com/chi=itest-ch-scale, --ignore-not-found, --wait=false]

@@ -123,11 +123,11 @@ const (
 	LabelCHKReclaimPolicy = "clickhouse-keeper.altinity.com/reclaimPolicy"
 
 	// StorageReclaimPolicyRetain keeps the data volumes when the Instance is
-	// deleted or a replica is removed (default).
+	// deleted or a replica is removed.
 	StorageReclaimPolicyRetain = "Retain"
 
 	// StorageReclaimPolicyDelete removes the data volumes together with the
-	// Instance or the removed replica.
+	// Instance or the removed replica (default).
 	StorageReclaimPolicyDelete = "Delete"
 
 	// AntiAffinityHostnameWeight and AntiAffinityZoneWeight weigh the default

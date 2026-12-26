@@ -69,9 +69,9 @@ spec:
               description: |-
                 StorageReclaimPolicy controls what happens to the data volumes (ClickHouse
                 and, in the replicated topology, Keeper) when the Instance is deleted or a
-                replica is removed. One of "Retain" (default) or "Delete". Retained volumes
-                are re-attached when an Instance with the same name is created in the same
-                namespace.
+                replica is removed. One of "Delete" (default, also when unset) or "Retain".
+                Retained volumes are re-attached when an Instance with the same name is
+                created in the same namespace.
               type: string
           type: object
       type: clickhouse
@@ -260,8 +260,8 @@ spec:
               uiType: select
             storageReclaimPolicy:
               fieldParams:
-                defaultValue: Retain
-                helperText: Whether the ClickHouse and Keeper data volumes are kept or deleted when the instance is deleted or a replica is removed. Kept volumes are re-attached to a new instance with the same name and namespace.
+                defaultValue: Delete
+                helperText: ClickHouse and Keeper data volumes are deleted when the instance is deleted or a replica is removed. Choose Keep (Retain) to keep them; kept volumes are re-attached to a new instance with the same name and namespace.
                 label: Data on deletion
                 options:
                   - label: Keep (Retain)
@@ -559,8 +559,8 @@ spec:
               uiType: select
             storageReclaimPolicy:
               fieldParams:
-                defaultValue: Retain
-                helperText: Whether the ClickHouse data volume are kept or deleted when the instance is deleted or a replica is removed. Kept volumes are re-attached to a new instance with the same name and namespace.
+                defaultValue: Delete
+                helperText: ClickHouse data volumes are deleted when the instance is deleted or a replica is removed. Choose Keep (Retain) to keep them; kept volumes are re-attached to a new instance with the same name and namespace.
                 label: Data on deletion
                 options:
                   - label: Keep (Retain)

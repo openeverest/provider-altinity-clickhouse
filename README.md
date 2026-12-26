@@ -81,7 +81,7 @@ Stateful workloads additionally report:
 
 | Capability | Status | Notes |
 |---|---|---|
-| Persistent storage | ✅ | `spec.components.engine.storage`; volumes are retained on deletion by default, see [Data retention](#data-retention) |
+| Persistent storage | ✅ | `spec.components.engine.storage`; volumes are deleted with the Instance unless retained, see [Data retention](#data-retention) |
 | Storage expansion | ✅ | when the StorageClass allows volume expansion; growing volumes on one that does not is rejected |
 | Backups (on demand) | ✅ | full backups to one S3-compatible `BackupStorage`; managed by Altinity's backup CR |
 | Backups (scheduled) | ❌ | blocked by the Altinity 0.28 cluster-wide backup cache; tracked in #114 |
@@ -522,8 +522,8 @@ data volumes when the Instance is deleted or a replica is removed by scaling dow
 
 | Value | Behaviour |
 |---|---|
-| `Retain` (default) | The PVCs are kept. Creating an Instance with the same name in the same namespace re-attaches them, data included. |
-| `Delete` | The PVCs are deleted with the Instance or the removed replica. |
+| `Delete` (default, also when unset) | The PVCs are deleted with the Instance or the removed replica. |
+| `Retain` | The PVCs are kept. Creating an Instance with the same name in the same namespace re-attaches them, data included. |
 
 ```yaml
 spec:
@@ -531,8 +531,16 @@ spec:
     engine:
       type: clickhouse
       parameters:
-        storageReclaimPolicy: Delete
+        storageReclaimPolicy: Retain
 ```
+
+> **Upgrading:** earlier releases defaulted to `Retain`. After the upgrade, deleting
+> an Instance that does not set `storageReclaimPolicy` deletes its volumes, including
+> those kept from earlier scale-downs. Set `Retain` to keep them. The upgrade also holds
+> a [maintenance action](#maintenance-approval) (rolling restart) on such Instances to
+> apply the new policy; deletion follows the new default even before it is approved.
+> Volumes left by Instances that are already deleted are not touched, until an Instance
+> with the same name is created and then deleted.
 
 In the `replicated` topology the policy also applies to the Keeper volumes:
 replicated tables whose metadata is gone from Keeper come back read-only, so the
@@ -900,7 +908,7 @@ Besides the shared component fields (`replicas`, `resources`, `storage`, `servic
 |---|---|---|
 | `configuration` | ClickHouse server settings, one `path: value` per line | [Rejected changes](#rejected-changes) for the settings the provider manages |
 | `podMonitor` | deprecated, ignored | [Monitoring](#monitoring) |
-| `storageReclaimPolicy` | `Retain` (default), `Delete` | [Data retention](#data-retention) |
+| `storageReclaimPolicy` | `Delete` (default), `Retain` | [Data retention](#data-retention) |
 
 ClickHouse applies some server settings live, such as `max_concurrent_queries`, up to two
 minutes after the Instance is `Ready` again; for the others the operator restarts one replica at a time. The column `changeable_without_restart` of

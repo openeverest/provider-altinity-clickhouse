@@ -18,3 +18,5 @@ spec:
           memory: 2G
       storage:
         size: 10Gi
+      parameters:
+        storageReclaimPolicy: Retain
