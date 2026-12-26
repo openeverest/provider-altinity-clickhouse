@@ -131,10 +131,7 @@ func activeBackupRestore(c *controller.Context) (*backupv1alpha1.Restore, *backu
 	})
 	for i := range restores {
 		restore := &restores[i]
-		if !restore.DeletionTimestamp.IsZero() || restore.Status.State == backupv1alpha1.RestoreStateSucceeded ||
-			((restore.Status.State == backupv1alpha1.RestoreStateFailed ||
-				restore.Status.State == backupv1alpha1.RestoreStateError) &&
-				restore.Status.OperatorRestoreRef == nil) {
+		if !restore.DeletionTimestamp.IsZero() || restoreFinished(restore) {
 			continue
 		}
 		ref := restore.Spec.DataSource.Backup
@@ -157,6 +154,20 @@ func activeBackupRestore(c *controller.Context) (*backupv1alpha1.Restore, *backu
 		return restore, source, nil
 	}
 	return nil, nil, nil
+}
+
+// restoreFinished reports whether nothing runs for the restore any more.
+// Failed is final even when the operator started it; an Error after the start
+// is not, as the operator may still be restoring.
+func restoreFinished(restore *backupv1alpha1.Restore) bool {
+	switch restore.Status.State {
+	case backupv1alpha1.RestoreStateSucceeded, backupv1alpha1.RestoreStateFailed:
+		return true
+	case backupv1alpha1.RestoreStateError:
+		return restore.Status.OperatorRestoreRef == nil
+	default:
+		return false
+	}
 }
 
 func ensureBackupStorageSecret(c *controller.Context) error {

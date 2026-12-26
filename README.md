@@ -611,6 +611,10 @@ use `Retain` to keep the objects in storage. Restores accept a successful
 on-demand `Backup` from the same Instance. Cross-Instance restore is blocked by
 the same Altinity 0.28 cluster-wide backup cache limitation tracked in #114.
 
+A restore drops the tables of the backup and creates them again. Stop the applications first:
+one that writes loses those rows, and one that runs `CREATE TABLE IF NOT EXISTS` in between
+makes the restore fail, with the tables empty. In that case stop it and create a new `Restore`.
+
 With backups on, the `clickhouse-backup` sidecar of every ClickHouse pod serves its API on
 port `7171`, protected by a random password that is only in the Instance's
 `<instance>-auto-backup-secret`. Nothing outside the pod uses it. `requireTLS` closes it with

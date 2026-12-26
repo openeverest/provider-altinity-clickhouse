@@ -251,6 +251,48 @@ func TestFinishedRestoreStaysFinished(t *testing.T) {
 	}
 }
 
+func TestActiveBackupRestoreSkipsFinishedRestores(t *testing.T) {
+	instance, credentials := backupTestInstance()
+	source := backupTestBackup("source", instance.Name)
+	source.Status.Path = "backups/source"
+	newRestore := func(name string, age time.Duration) *backupv1alpha1.Restore {
+		restore := &backupv1alpha1.Restore{ObjectMeta: metav1.ObjectMeta{
+			Name: name, Namespace: instance.Namespace, CreationTimestamp: metav1.NewTime(time.Now().Add(-age)),
+		}}
+		restore.Spec.InstanceRef.Name = instance.Name
+		restore.Spec.DataSource = backupv1alpha1.DataSource{
+			Type:   backupv1alpha1.DataSourceTypeBackup,
+			Backup: &backupv1alpha1.DataSourceBackup{BackupRef: commonv1alpha1.ObjectRef{Name: source.Name}},
+		}
+		return restore
+	}
+	started := backupRef(chiv1.ClickHouseRestoreCRDResourceKind, "first")
+
+	for name, tc := range map[string]struct {
+		state  backupv1alpha1.RestoreState
+		ref    *commonv1alpha1.TypedObjectRef
+		active string
+	}{
+		"succeeded":              {backupv1alpha1.RestoreStateSucceeded, started, "second"},
+		"failed before starting": {backupv1alpha1.RestoreStateFailed, nil, "second"},
+		"failed in the operator": {backupv1alpha1.RestoreStateFailed, started, "second"},
+		"error while running":    {backupv1alpha1.RestoreStateError, started, "first"},
+		"running":                {backupv1alpha1.RestoreStateRunning, started, "first"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			first := newRestore("first", time.Hour)
+			first.Status.State = tc.state
+			first.Status.OperatorRestoreRef = tc.ref
+			c := newTestContext(t, instance.DeepCopy(), credentials.DeepCopy(), source.DeepCopy(), first, newRestore("second", time.Minute))
+
+			restore, _, err := activeBackupRestore(c)
+			require.NoError(t, err)
+			require.NotNil(t, restore)
+			assert.Equal(t, tc.active, restore.Name)
+		})
+	}
+}
+
 func TestBackupWaitsForTheSidecarsUser(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	storage, storageSecret := backupTestStorage()
