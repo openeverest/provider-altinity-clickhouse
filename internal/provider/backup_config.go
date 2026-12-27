@@ -34,13 +34,14 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/yaml"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	s3class "github.com/openeverest/openeverest/v2/backupstorageclasses/s3"
-	"github.com/openeverest/openeverest/v2/contract"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	"github.com/openeverest/openeverest/api/v2/contract"
+	s3class "github.com/openeverest/openeverest/backupstorageclasses/v2/s3"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/definition/backupclasses"
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
+	"github.com/openeverest/provider-altinity-clickhouse/internal/openeverestcompat"
 )
 
 const (
@@ -240,7 +241,7 @@ func renderBackupStorageConfig(c *controller.Context, desired *backupStorageConf
 	if desired.Storage == nil {
 		return nil, fmt.Errorf("BackupStorage %q not found", desired.StorageRef)
 	}
-	params, credentials, err := c.BackupStorageS3(desired.Storage)
+	params, credentials, err := openeverestcompat.BackupStorageS3(c, desired.Storage)
 	if err != nil {
 		return nil, err
 	}
@@ -292,7 +293,7 @@ func backupStorageConfigApplied(c *controller.Context, desired *backupStorageCon
 	if err := yaml.Unmarshal(secret.Data[backupConfigKey], &config); err != nil {
 		return false, fmt.Errorf("decode generated backup storage Secret %q: %w", name, err)
 	}
-	params, credentials, err := c.BackupStorageS3(desired.Storage)
+	params, credentials, err := openeverestcompat.BackupStorageS3(c, desired.Storage)
 	if err != nil {
 		return false, err
 	}

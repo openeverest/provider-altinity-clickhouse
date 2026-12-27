@@ -10,7 +10,9 @@ require (
 	github.com/cert-manager/cert-manager v1.20.3
 	github.com/google/cel-go v0.31.0
 	github.com/hashicorp/go-version v1.9.0
-	github.com/openeverest/openeverest/v2 v2.0.0-alpha.2
+	github.com/openeverest/openeverest/api/v2 v2.0.0-alpha.2.next
+	github.com/openeverest/openeverest/backupstorageclasses/v2 v2.0.0-alpha.2.next
+	github.com/openeverest/openeverest/provider-runtime/v2 v2.0.0-alpha.2.next
 	github.com/stretchr/testify v1.12.1
 	k8s.io/api v0.37.4
 	k8s.io/apimachinery v0.37.4
@@ -27,7 +29,6 @@ require (
 	github.com/Masterminds/goutils v1.1.1 // indirect
 	github.com/Masterminds/semver/v3 v3.5.0 // indirect
 	github.com/Masterminds/sprig/v3 v3.3.0 // indirect
-	github.com/Percona-Lab/percona-version-service v0.0.0-20240311164804-ffbc02387a1b // indirect
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.31 // indirect
@@ -58,7 +59,7 @@ require (
 	github.com/erikgeiser/coninput v0.0.0-20211004153227-1c3628e74d0f // indirect
 	github.com/evanphx/json-patch/v5 v5.9.11 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
-	github.com/fxamacker/cbor/v2 v2.9.2 // indirect
+	github.com/fxamacker/cbor/v2 v2.9.4 // indirect
 	github.com/getkin/kin-openapi v0.154.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/zapr v1.3.0 // indirect
@@ -78,12 +79,9 @@ require (
 	github.com/go-openapi/swag/yamlutils v0.27.1 // indirect
 	github.com/gobuffalo/flect v1.0.3 // indirect
 	github.com/gobwas/glob v1.0.0 // indirect
-	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/golang/glog v1.2.5 // indirect
-	github.com/golang/protobuf v1.5.4 // indirect
 	github.com/google/gnostic-models v0.7.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/grpc-ecosystem/grpc-gateway/v2 v2.29.0 // indirect
 	github.com/huandu/xstrings v1.5.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
@@ -93,7 +91,6 @@ require (
 	github.com/mattn/go-localereader v0.0.1 // indirect
 	github.com/mattn/go-runewidth v0.0.31 // indirect
 	github.com/mitchellh/copystructure v1.2.0 // indirect
-	github.com/mitchellh/mapstructure v1.5.0 // indirect
 	github.com/mitchellh/reflectwalk v1.0.2 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
 	github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee // indirect
@@ -103,7 +100,7 @@ require (
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
-	github.com/openeverest/provider-sdk v0.5.0 // indirect
+	github.com/openeverest/openeverest/provider-sdk/v2 v2.0.0-20261227225651-83795954902d // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 // indirect
 	github.com/prometheus/client_golang v1.25.0 // indirect
@@ -163,4 +160,14 @@ require (
 	sigs.k8s.io/randfill v1.0.0 // indirect
 )
 
-tool github.com/openeverest/provider-sdk
+tool github.com/openeverest/openeverest/provider-sdk/v2/cmd/provider-sdk
+
+replace github.com/openeverest/openeverest/api/v2 v2.0.0-alpha.2.next => github.com/openeverest/openeverest/api/v2 v2.0.0-20261227225651-83795954902d
+
+replace github.com/openeverest/openeverest/provider-runtime/v2 v2.0.0-alpha.2.next => github.com/openeverest/openeverest/provider-runtime/v2 v2.0.0-20261227225651-83795954902d
+
+replace github.com/openeverest/openeverest/backupstorageclasses/v2 v2.0.0-alpha.2.next => github.com/openeverest/openeverest/backupstorageclasses/v2 v2.0.0-20261227225651-83795954902d
+
+replace github.com/openeverest/openeverest/client/v2 v2.0.0-alpha.2.next => github.com/openeverest/openeverest/client/v2 v2.0.0-20261227225651-83795954902d
+
+replace github.com/openeverest/openeverest/provider-sdk/v2 v2.0.0-alpha.2.next => github.com/openeverest/openeverest/provider-sdk/v2 v2.0.0-20261227225651-83795954902d

@@ -29,11 +29,11 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/contract"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	"github.com/openeverest/openeverest/api/v2/contract"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -436,49 +436,49 @@ func backupTestInstance() (*corev1alpha1.Instance, *corev1.Secret) {
 // sidecars have used the backup user for a while.
 func backupTestSidecarSecrets(instance string) (generated, sidecar *corev1.Secret) {
 	return &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: backupOperatorCredentialsSecretName(instance), Namespace: "ns",
-				Annotations: map[string]string{backupUserAppliedAnnotation: "2026-01-01T00:00:00Z"},
-			},
-			Data: map[string][]byte{
-				chconfig.ClickHouseBackupSecretKeyAPIUsername:        []byte("generated-user"),
-				chconfig.ClickHouseBackupSecretKeyAPIPassword:        []byte("generated-password"),
-				chconfig.ClickHouseBackupSecretKeyClickHouseUsername: []byte(common.BackupUser),
-				chconfig.ClickHouseBackupSecretKeyClickHousePassword: []byte("backup-password"),
-			},
-		}, &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: backupSidecarConfigSecretName(instance), Namespace: "ns"},
-			Data: map[string][]byte{
-				backupConfigKey: []byte("clickhouse:\n  username: openeverest_backup\n  password: backup-password\n"),
-			},
-		}
+		ObjectMeta: metav1.ObjectMeta{
+			Name: backupOperatorCredentialsSecretName(instance), Namespace: "ns",
+			Annotations: map[string]string{backupUserAppliedAnnotation: "2026-01-01T00:00:00Z"},
+		},
+		Data: map[string][]byte{
+			chconfig.ClickHouseBackupSecretKeyAPIUsername:        []byte("generated-user"),
+			chconfig.ClickHouseBackupSecretKeyAPIPassword:        []byte("generated-password"),
+			chconfig.ClickHouseBackupSecretKeyClickHouseUsername: []byte(common.BackupUser),
+			chconfig.ClickHouseBackupSecretKeyClickHousePassword: []byte("backup-password"),
+		},
+	}, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: backupSidecarConfigSecretName(instance), Namespace: "ns"},
+		Data: map[string][]byte{
+			backupConfigKey: []byte("clickhouse:\n  username: openeverest_backup\n  password: backup-password\n"),
+		},
+	}
 }
 
 func backupTestStorage() (*backupv1alpha1.BackupStorage, *corev1.Secret) {
 	return &backupv1alpha1.BackupStorage{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "s3", Namespace: "ns", UID: types.UID("storage-uid"), Generation: 1,
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "s3", Namespace: "ns", UID: types.UID("storage-uid"), Generation: 1,
+		},
+		Spec: backupv1alpha1.BackupStorageSpec{
+			BackupStorageClassRef: commonv1alpha1.ObjectRef{Name: "s3"},
+			Location: backupv1alpha1.BackupStorageLocation{
+				ObjectStore: &backupv1alpha1.ObjectStoreLocation{Bucket: "backups", Prefix: "team"},
 			},
-			Spec: backupv1alpha1.BackupStorageSpec{
-				BackupStorageClassRef: commonv1alpha1.ObjectRef{Name: "s3"},
-				Location: backupv1alpha1.BackupStorageLocation{
-					ObjectStore: &backupv1alpha1.ObjectStoreLocation{Bucket: "backups", Prefix: "team"},
-				},
-				Parameters: &runtime.RawExtension{Raw: []byte(
-					`{"region":"us-east-1","endpointURL":"http://minio:9000","forcePathStyle":true,"implementation":"minio"}`,
-				)},
-				Authentication: commonv1alpha1.Authentication{
-					Mode:                 "AccessKey",
-					CredentialsSecretRef: &commonv1alpha1.SecretRef{Name: "s3-credentials"},
-				},
+			Parameters: &runtime.RawExtension{Raw: []byte(
+				`{"region":"us-east-1","endpointURL":"http://minio:9000","forcePathStyle":true,"implementation":"minio"}`,
+			)},
+			Authentication: commonv1alpha1.Authentication{
+				Mode:                 "AccessKey",
+				CredentialsSecretRef: &commonv1alpha1.SecretRef{Name: "s3-credentials"},
 			},
-		}, &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "s3-credentials", Namespace: "ns"},
-			Data: map[string][]byte{
-				"AWS_ACCESS_KEY_ID":     []byte("access"),
-				"AWS_SECRET_ACCESS_KEY": []byte("secret"),
-			},
-		}
+		},
+	}, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "s3-credentials", Namespace: "ns"},
+		Data: map[string][]byte{
+			"AWS_ACCESS_KEY_ID":     []byte("access"),
+			"AWS_SECRET_ACCESS_KEY": []byte("secret"),
+		},
+	}
 }
 
 func backupAccepted(storage *backupv1alpha1.BackupStorage) *backupv1alpha1.BackupStorage {

@@ -31,8 +31,8 @@ import (
 	chconfig "github.com/altinity/clickhouse-operator/pkg/model/chi/config"
 	corev1 "k8s.io/api/core/v1"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	clickhousebackup "github.com/openeverest/provider-altinity-clickhouse/definition/backupclasses/clickhouse-backup"
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
