@@ -190,7 +190,7 @@ func TestSyncReappliesExistingCHI(t *testing.T) {
 	engine.Image = "clickhouse/clickhouse-server:25.8"
 	instance.Spec.Components[common.ComponentEngine] = engine
 
-	existing := &chiv1.ClickHouseInstallation{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
+	existing := &chiv1.ClickHouseInstallation{ObjectMeta: controlledMeta("db")}
 	existing.EnsureStatus().Status = chiv1.StatusCompleted
 
 	var applied []*chiv1.ClickHouseInstallation
@@ -204,7 +204,7 @@ func TestSyncReappliesExistingCHI(t *testing.T) {
 }
 
 func TestSyncLabelsEnginePods(t *testing.T) {
-	existing := &chiv1.ClickHouseInstallation{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
+	existing := &chiv1.ClickHouseInstallation{ObjectMeta: controlledMeta("db")}
 	existing.EnsureStatus().Status = chiv1.StatusCompleted
 
 	var applied []*chiv1.ClickHouseInstallation
@@ -406,7 +406,7 @@ func pvcExists(t *testing.T, c *controller.Context, name string) bool {
 func TestCleanupDeletesKeeperOnlyAfterClickHouseIsGone(t *testing.T) {
 	// The operator's finalizer keeps the CHI around while it tears the pods down.
 	chi := &chiv1.ClickHouseInstallation{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns", Finalizers: []string{"test/hold"}}}
-	chk := &chkv1.ClickHouseKeeperInstallation{ObjectMeta: metav1.ObjectMeta{Name: "db-keeper", Namespace: "ns"}}
+	chk := &chkv1.ClickHouseKeeperInstallation{ObjectMeta: controlledMeta("db-keeper")}
 	c := newTestContext(t, newReplicatedTestInstance(""), chi, chk)
 
 	err := New().Cleanup(c)

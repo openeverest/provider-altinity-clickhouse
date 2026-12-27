@@ -56,7 +56,7 @@ type operatorState struct {
 }
 
 func chiIn(s operatorState) *chiv1.ClickHouseInstallation {
-	chi := &chiv1.ClickHouseInstallation{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
+	chi := &chiv1.ClickHouseInstallation{ObjectMeta: controlledMeta("db")}
 	chi.Spec.TaskID = taskIDOf(s.task)
 	chi.Spec.Templates = &chiv1.Templates{PodTemplates: []chiv1.PodTemplate{{
 		Name: common.PodTemplateName,
@@ -67,7 +67,7 @@ func chiIn(s operatorState) *chiv1.ClickHouseInstallation {
 }
 
 func chkIn(s operatorState) *chkv1.ClickHouseKeeperInstallation {
-	chk := &chkv1.ClickHouseKeeperInstallation{ObjectMeta: metav1.ObjectMeta{Name: "db-keeper", Namespace: "ns"}}
+	chk := &chkv1.ClickHouseKeeperInstallation{ObjectMeta: controlledMeta("db-keeper")}
 	chk.Spec.TaskID = taskIDOf(s.task)
 	st := chk.EnsureStatus()
 	st.Status, st.Error, st.Errors = s.state, s.err, s.errs

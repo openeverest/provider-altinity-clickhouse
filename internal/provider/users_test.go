@@ -42,6 +42,31 @@ func secretWith(name string, data map[string]string) *corev1.Secret {
 	return s
 }
 
+// credentialsSecret is the credentials Secret the provider wrote for the
+// Instance named instanceName: the Instance controls it, as Apply requires
+// of an object it updates.
+func credentialsSecret(instanceName string, data map[string]string) *corev1.Secret {
+	s := secretWith(credentialsSecretName(instanceName), data)
+	s.OwnerReferences = []metav1.OwnerReference{instanceController(instanceName)}
+	return s
+}
+
+// instanceController is the controller owner reference to the test Instance
+// named name, which has no UID.
+func instanceController(name string) metav1.OwnerReference {
+	return metav1.OwnerReference{
+		APIVersion: corev1alpha1.GroupVersion.String(), Kind: "Instance", Name: name, Controller: new(true),
+	}
+}
+
+// controlledMeta is the metadata of an object named name the provider
+// applied for the test Instance "db" in namespace "ns", which controls it.
+func controlledMeta(name string) metav1.ObjectMeta {
+	return metav1.ObjectMeta{
+		Name: name, Namespace: "ns", OwnerReferences: []metav1.OwnerReference{instanceController("db")},
+	}
+}
+
 func withUserSecretRef(instance *corev1alpha1.Instance, name string) *corev1alpha1.Instance {
 	out := instance.DeepCopy()
 	out.Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: name}
@@ -152,7 +177,7 @@ func TestEnsureCredentialsRotatesEditedPassword(t *testing.T) {
 
 func TestEnsureCredentialsCompletesEarlierSecret(t *testing.T) {
 	// A Secret written before the default, replication and cluster credentials existed.
-	earlier := secretWith(credentialsSecretName("db"), map[string]string{
+	earlier := credentialsSecret("db", map[string]string{
 		"username": "admin", "password": "existing-password-0123", "password_sha256_hex": "stale",
 	})
 	secret, err := ensureCredentials(newTestContext(t, newTestInstance("db", "ns", ""), earlier))
@@ -168,7 +193,7 @@ func TestEnsureCredentialsCompletesEarlierSecret(t *testing.T) {
 
 // The provider generating credentials is not the user changing theirs.
 func TestEnsureCredentialsGeneratedKeysKeepUserRevision(t *testing.T) {
-	current := secretWith(credentialsSecretName("db"), map[string]string{
+	current := credentialsSecret("db", map[string]string{
 		"username": "admin", "applied_username": "admin",
 		"password": "existing-password-0123", "password_sha256_hex": string(sha256Hex([]byte("existing-password-0123"))),
 		"revision": "4", "user_revision": "3",
@@ -198,7 +223,7 @@ func TestValidateCredentials(t *testing.T) {
 			require.NoError(t, err)
 			// An edited credentials Secret is held to the same rules.
 			edited, err := New().ValidateReferences(newTestContext(t, newTestInstance("db", "ns", ""),
-				secretWith(credentialsSecretName("db"), tc.data)))
+				credentialsSecret("db", tc.data)))
 			require.NoError(t, err)
 			if tc.wantErr == "" {
 				assert.Empty(t, errs)
@@ -216,7 +241,7 @@ func TestValidateCredentials(t *testing.T) {
 }
 
 func TestBuildCHIHardensAuthentication(t *testing.T) {
-	creds := secretWith(credentialsSecretName("db"), map[string]string{
+	creds := credentialsSecret("db", map[string]string{
 		"username": "dba", "password": "long-enough-password", "password_sha256_hex": "h",
 		"default_password_sha256_hex": "d", "interserver_password": "i", "cluster_secret": "s",
 		"revision": "7",
@@ -265,7 +290,9 @@ func persisted(t *testing.T, c *controller.Context, name string) *corev1.Secret 
 	t.Helper()
 	written := &corev1.Secret{}
 	require.NoError(t, c.Get(written, name))
-	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: written.Name, Namespace: written.Namespace}, Data: written.Data}
+	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
+		Name: written.Name, Namespace: written.Namespace, OwnerReferences: written.OwnerReferences,
+	}, Data: written.Data}
 }
 
 // The UI saves each create-form field under its path as a key of the

@@ -148,6 +148,7 @@ func TestBackupSidecarsGetTheirOwnUser(t *testing.T) {
 func TestBackupUserIsThereBeforeTheCluster(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	instance.UID = "instance-uid"
+	credentials.OwnerReferences[0].UID = instance.UID
 	storage, storageSecret := backupTestStorage()
 	secretWhenApplied := &corev1.Secret{}
 	var applied []*chiv1.ClickHouseInstallation
@@ -424,6 +425,7 @@ func backupTestInstance() (*corev1alpha1.Instance, *corev1.Secret) {
 	return instance, &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: credentialsSecretName(instance.Name), Namespace: instance.Namespace,
+			OwnerReferences: []metav1.OwnerReference{instanceController(instance.Name)},
 		},
 		Data: map[string][]byte{
 			common.CredentialsKeyUsername: []byte("admin"),

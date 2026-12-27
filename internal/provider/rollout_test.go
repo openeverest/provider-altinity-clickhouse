@@ -47,7 +47,10 @@ func withCredentials(live []client.Object) []client.Object {
 		}
 	}
 	creds := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: credentialsSecretName("db"), Namespace: "ns"},
+		ObjectMeta: metav1.ObjectMeta{
+			Name: credentialsSecretName("db"), Namespace: "ns",
+			OwnerReferences: []metav1.OwnerReference{instanceController("db")},
+		},
 		Data: map[string][]byte{
 			"username":             []byte("admin"),
 			"password":             []byte("test-password-0123456789"),
@@ -61,7 +64,7 @@ func withCredentials(live []client.Object) []client.Object {
 
 // completedCHI is a CHI the operator has finished reconciling.
 func completedCHI() *chiv1.ClickHouseInstallation {
-	chi := &chiv1.ClickHouseInstallation{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
+	chi := &chiv1.ClickHouseInstallation{ObjectMeta: controlledMeta("db")}
 	chi.EnsureStatus().Status = chiv1.StatusCompleted
 	return chi
 }
@@ -97,8 +100,10 @@ func recordedState(t *testing.T, instance *corev1alpha1.Instance) *corev1.Secret
 	state := rolloutState(t, c)
 	require.NotNil(t, state)
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: state.Name, Namespace: state.Namespace},
-		Data:       state.Data,
+		ObjectMeta: metav1.ObjectMeta{
+			Name: state.Name, Namespace: state.Namespace, OwnerReferences: state.OwnerReferences,
+		},
+		Data: state.Data,
 	}
 }
 
@@ -256,7 +261,7 @@ func captureAppliedKinds(t *testing.T, kinds *[]string) interceptor.Funcs {
 }
 
 func completedCHK() *chkv1.ClickHouseKeeperInstallation {
-	chk := &chkv1.ClickHouseKeeperInstallation{ObjectMeta: metav1.ObjectMeta{Name: "db-keeper", Namespace: "ns"}}
+	chk := &chkv1.ClickHouseKeeperInstallation{ObjectMeta: controlledMeta("db-keeper")}
 	chk.EnsureStatus().Status = chkv1.StatusCompleted
 	return chk
 }
@@ -278,7 +283,9 @@ func TestRolloutReplicatedHeldAsOneAction(t *testing.T) {
 	require.NotNil(t, recorded)
 	require.NotEmpty(t, recorded.Data["chk.spec"])
 
-	state := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: recorded.Name, Namespace: recorded.Namespace}, Data: recorded.Data}
+	state := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
+		Name: recorded.Name, Namespace: recorded.Namespace, OwnerReferences: recorded.OwnerReferences,
+	}, Data: recorded.Data}
 	state = providerChanged(state)
 	state.Data["chk.spec"] = []byte("rendered-by-an-earlier-provider")
 
@@ -315,7 +322,7 @@ func TestRolloutHoldWhileOperatorBusy(t *testing.T) {
 }
 
 func TestCleanupRemovesRolloutState(t *testing.T) {
-	state := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: rolloutStateName("db"), Namespace: "ns"}}
+	state := &corev1.Secret{ObjectMeta: controlledMeta(rolloutStateName("db"))}
 	c := newTestContext(t, newTestInstance("db", "ns", ""), state)
 
 	require.NoError(t, New().Cleanup(c))
@@ -349,7 +356,9 @@ func TestRolloutHoldsBundleMovedByProvider(t *testing.T) {
 	_, first := syncPrepared(t, stored, prepared(stored, "26.3.56.2"), completedCHI())
 	recorded := rolloutState(t, first)
 	require.NotNil(t, recorded)
-	state := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: recorded.Name, Namespace: recorded.Namespace}, Data: recorded.Data}
+	state := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
+		Name: recorded.Name, Namespace: recorded.Namespace, OwnerReferences: recorded.OwnerReferences,
+	}, Data: recorded.Data}
 
 	applied, c := syncPrepared(t, stored, prepared(stored, "26.8.31.2"), completedCHI(), state)
 	assert.Empty(t, applied)
@@ -362,7 +371,7 @@ func TestRolloutHoldsBundleMovedByProvider(t *testing.T) {
 func TestRolloutHoldsChangeOnLegacyRecord(t *testing.T) {
 	instance := newTestInstance("db", "ns", "")
 	legacy := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: rolloutStateName("db"), Namespace: "ns"},
+		ObjectMeta: controlledMeta(rolloutStateName("db")),
 		Data: map[string][]byte{
 			"chi.spec":   []byte("rendered-by-an-earlier-provider"),
 			"chi.inputs": []byte("fingerprint-of-the-prepared-instance"),
@@ -385,7 +394,7 @@ func TestRolloutHoldsChangeOnLegacyRecord(t *testing.T) {
 func TestRolloutHoldsChangeOnPreviousFormatRecord(t *testing.T) {
 	instance := newTestInstance("db", "ns", "")
 	previous := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: rolloutStateName("db"), Namespace: "ns"},
+		ObjectMeta: controlledMeta(rolloutStateName("db")),
 		Data: map[string][]byte{
 			"chi.spec":     []byte("rendered-by-an-earlier-provider"),
 			"chi.instance": []byte("fingerprint-without-credentials"),
@@ -474,7 +483,7 @@ func TestStatusStaysConvergedWhileOperatorRechecks(t *testing.T) {
 			s := operatorState{state: chiv1.StatusInProgress, hosts: 2, task: "task-2", completed: "task-2", completedBefore: true,
 				errs: []string{"Update Service: recreate the service"}}
 			tc.change(&s)
-			state := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: rolloutStateName("db"), Namespace: "ns"}}
+			state := &corev1.Secret{ObjectMeta: controlledMeta(rolloutStateName("db"))}
 			if tc.done != "" {
 				state.Data = map[string][]byte{"chi" + doneSuffix: []byte(tc.done)}
 			}

@@ -123,7 +123,7 @@ func TestConnectionDetailsReportNodePorts(t *testing.T) {
 
 // User-chosen passwords may hold URI delimiters; an IPv6 address needs brackets.
 func TestConnectionURIEscapesCredentialsAndIPv6(t *testing.T) {
-	creds := secretWith(credentialsSecretName("db"), map[string]string{
+	creds := credentialsSecret("db", map[string]string{
 		"username": "dba", "password": "p@ss/w:rd?#0123",
 	})
 	c := newTestContext(t, newTestInstance("db", "ns", ""), creds,
