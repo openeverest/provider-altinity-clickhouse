@@ -151,8 +151,8 @@ func validateEngine(instance *corev1alpha1.Instance, engine corev1alpha1.Compone
 		errs = append(errs, field.Invalid(paramsPath.Child("configuration"), field.OmitValueType{}, err.Error()))
 	}
 
-	if engine.Service != nil && engine.Service.ServiceType != "" && !slices.Contains(serviceTypes, engine.Service.ServiceType) {
-		errs = append(errs, field.NotSupported(enginePath.Child("service", "serviceType"), engine.Service.ServiceType, serviceTypes))
+	if engine.Service != nil && engine.Service.Type != "" && !slices.Contains(serviceTypes, engine.Service.Type) {
+		errs = append(errs, field.NotSupported(enginePath.Child("service", "type"), engine.Service.Type, serviceTypes))
 	}
 	return errs
 }

@@ -77,7 +77,7 @@ release or security advisory):
    existing bundle to a newer patch is fine: running instances get it as a held
    maintenance action. Never move a bundle, or its Keeper, to an older version.
 3. On a new LTS line, add a bundle for it (newest first), make it `defaultVersion`, and
-   mark the versions of lines past end of support `deprecated: true`.
+   mark the versions of lines past end of support `stage: Deprecated`.
 4. Never delete a version or bundle an Instance may still use: Instances keep their bundle
    name in `status.version`. To retire one, set `removedInVersion` to the provider release
    that drops it, so upgrading the provider is blocked while Instances still use it.

@@ -293,7 +293,7 @@ ui:
                 value: "Delete"
         externalAccess:
           uiType: select
-          path: spec.components.engine.service.serviceType
+          path: spec.components.engine.service.type
           fieldParams:
             label: "External access"
             defaultValue: "ClusterIP"

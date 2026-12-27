@@ -34,6 +34,7 @@ import (
 	awss3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -350,7 +351,7 @@ func operationMessage(reason, message string) string {
 	}
 }
 
-func backupSize(backups []chiv1.StoredBackup) *string {
+func backupSize(backups []chiv1.StoredBackup) *resource.Quantity {
 	var size int64
 	for _, backup := range backups {
 		size += backup.Size
@@ -358,8 +359,7 @@ func backupSize(backups []chiv1.StoredBackup) *string {
 	if size == 0 {
 		return nil
 	}
-	value := fmt.Sprintf("%d", size)
-	return &value
+	return resource.NewQuantity(size, resource.BinarySI)
 }
 
 func backupRef(kind, name string) *commonv1alpha1.TypedObjectRef {

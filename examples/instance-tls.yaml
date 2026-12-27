@@ -48,6 +48,6 @@ spec:
       storage:
         size: 25Gi
       service:
-        serviceType: LoadBalancer
+        type: LoadBalancer
     keeper:
       type: clickhouse-keeper

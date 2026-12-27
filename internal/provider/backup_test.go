@@ -507,3 +507,13 @@ func backupTestBackup(name, instance string) *backupv1alpha1.Backup {
 		},
 	}
 }
+
+func TestBackupSizeIsAQuantity(t *testing.T) {
+	assert.Nil(t, backupSize(nil))
+	assert.Nil(t, backupSize([]chiv1.StoredBackup{{Size: 0}}))
+
+	size := backupSize([]chiv1.StoredBackup{{Size: 1024}, {Size: 512}})
+	require.NotNil(t, size)
+	assert.Equal(t, int64(1536), size.Value())
+	assert.Equal(t, "1536", size.String())
+}

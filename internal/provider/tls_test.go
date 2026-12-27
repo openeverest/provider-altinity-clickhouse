@@ -89,7 +89,7 @@ func servicePorts(tmpl chiv1.ServiceTemplate) []int32 {
 }
 
 func TestConfigureExposePorts(t *testing.T) {
-	lb := &corev1alpha1.Service{ServiceType: corev1.ServiceTypeLoadBalancer}
+	lb := &corev1alpha1.Service{Type: corev1.ServiceTypeLoadBalancer}
 	tests := []struct {
 		name     string
 		service  *corev1alpha1.Service
@@ -120,7 +120,7 @@ func TestConfigureExposePorts(t *testing.T) {
 				// As the operator's default: clusterIP cannot change in place.
 				assert.Equal(t, corev1.ClusterIPNone, tmpl.Spec.ClusterIP)
 			} else {
-				assert.Equal(t, tt.service.ServiceType, tmpl.Spec.Type)
+				assert.Equal(t, tt.service.Type, tmpl.Spec.Type)
 			}
 		})
 	}

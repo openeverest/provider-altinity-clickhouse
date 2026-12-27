@@ -8,7 +8,7 @@ spec:
   controllerName: test.openeverest.io/provider-altinity-clickhouse-it
   extensionManaged:
     requires:
-      metrics: true
+      metrics: {}
   authModes:
     - name: Anonymous
 ---

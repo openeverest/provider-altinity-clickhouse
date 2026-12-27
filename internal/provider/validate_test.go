@@ -321,9 +321,9 @@ func TestValidate(t *testing.T) {
 			name:    "unsupported service type",
 			fixture: standaloneFixture,
 			mutate: component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
-				c.Service = &corev1alpha1.Service{ServiceType: corev1.ServiceTypeExternalName}
+				c.Service = &corev1alpha1.Service{Type: corev1.ServiceTypeExternalName}
 			}),
-			want: []string{"spec.components[engine].service.serviceType"},
+			want: []string{"spec.components[engine].service.type"},
 		},
 		{
 			name:    "keeper without a topology type",

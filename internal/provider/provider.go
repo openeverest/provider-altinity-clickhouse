@@ -776,7 +776,7 @@ func keeperCRName(instanceName string) string {
 // tlsMode selects the ports: plaintext without TLS, plaintext and secure with
 // preferTLS, and only the secure ones with requireTLS.
 func configureExpose(spec *chiv1.ChiSpec, service *corev1alpha1.Service, tlsMode definition.TLSMode) {
-	exposed := service != nil && service.ServiceType != ""
+	exposed := service != nil && service.Type != ""
 	if !exposed && tlsMode == definition.TLSModeDisabled {
 		return
 	}
@@ -821,9 +821,9 @@ func configureExpose(spec *chiv1.ChiSpec, service *corev1alpha1.Service, tlsMode
 	}
 	if exposed {
 		tmpl.ObjectMeta.Annotations = service.Annotations
-		tmpl.Spec.Type = service.ServiceType
-		if service.ServiceType == corev1.ServiceTypeLoadBalancer && service.LoadBalancerService != nil {
-			tmpl.Spec.LoadBalancerSourceRanges = service.LoadBalancerService.SourceRanges.NormalizedSourceRanges()
+		tmpl.Spec.Type = service.Type
+		if service.Type == corev1.ServiceTypeLoadBalancer {
+			tmpl.Spec.LoadBalancerSourceRanges = service.LoadBalancerSourceRanges.NormalizedSourceRanges()
 		}
 	} else {
 		// The operator's default Service is headless; clusterIP is immutable,

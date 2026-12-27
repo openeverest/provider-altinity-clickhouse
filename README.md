@@ -452,7 +452,7 @@ To have the company CA sign the certificate and clients connect to
      components:
        engine:
          service:
-           serviceType: LoadBalancer
+           type: LoadBalancer
    ```
 
 3. Point `analytics.company.com` at the address in `host` of the connection
