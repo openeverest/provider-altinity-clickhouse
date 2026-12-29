@@ -240,7 +240,7 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1.Restore)
 }
 
 func backupConfigPropagationReady(c *controller.Context, restore *backupv1.Restore) (bool, error) {
-	const annotation = "backup.openeverest.io/config-applied-at"
+	const annotation = "altinity-clickhouse.providers.openeverest.io/backup-config-applied-at"
 	now := time.Now().UTC()
 	value := restore.Annotations[annotation]
 	if applied, err := time.Parse(time.RFC3339Nano, value); err == nil {
