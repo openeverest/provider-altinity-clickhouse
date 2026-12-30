@@ -112,7 +112,9 @@ func both(mutations ...func(*oecorev1.Instance)) func(*oecorev1.Instance) {
 }
 
 func addKeeper(in *oecorev1.Instance) {
-	in.Spec.Components[common.ComponentKeeper] = oecorev1.ComponentSpec{}
+	in.Spec.Components[common.ComponentKeeper] = oecorev1.ComponentSpec{
+		Storage: &oecorev1.Storage{Size: resource.MustParse("10Gi")},
+	}
 }
 
 // TestValidate runs the checks the runtime runs before every Sync: the
@@ -129,6 +131,41 @@ func TestValidate(t *testing.T) {
 	}{
 		{name: "valid standalone", fixture: standaloneFixture},
 		{name: "valid replicated", fixture: replicatedFixture},
+		{
+			name:    "engine without resources",
+			fixture: standaloneFixture,
+			mutate:  component(common.ComponentEngine, func(c *oecorev1.ComponentSpec) { c.Resources = nil }),
+		},
+		{
+			name:    "engine requests without limits",
+			fixture: standaloneFixture,
+			mutate: component(common.ComponentEngine, func(c *oecorev1.ComponentSpec) {
+				c.Resources = &corev1.ResourceRequirements{Requests: list("4", "16Gi")}
+			}),
+		},
+		{
+			name:    "Keeper without resources",
+			fixture: replicatedFixture,
+			mutate:  component(common.ComponentKeeper, func(c *oecorev1.ComponentSpec) { c.Resources = nil }),
+		},
+		{
+			name:    "engine without storage",
+			fixture: standaloneFixture,
+			mutate:  component(common.ComponentEngine, func(c *oecorev1.ComponentSpec) { c.Storage = nil }),
+			want:    []string{"spec.components[engine].storage.size"},
+		},
+		{
+			name:    "replicated engine without storage",
+			fixture: replicatedFixture,
+			mutate:  component(common.ComponentEngine, func(c *oecorev1.ComponentSpec) { c.Storage = nil }),
+			want: []string{"spec.components[engine].storage.size"},
+		},
+		{
+			name:    "Keeper without storage",
+			fixture: replicatedFixture,
+			mutate:  component(common.ComponentKeeper, func(c *oecorev1.ComponentSpec) { c.Storage = nil }),
+			want:    []string{"spec.components[keeper].storage.size"},
+		},
 		{
 			name:    "no topology type",
 			fixture: standaloneFixture,

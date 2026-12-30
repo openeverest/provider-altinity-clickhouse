@@ -1,0 +1,15 @@
+# Validate requires the engine's storage size: the provider defaults no
+# capacity (spec 015). Applied with a server-side dry run only.
+apiVersion: core.openeverest.io/v1
+kind: Instance
+metadata:
+  name: itest-ch-admission-nosize
+  namespace: default
+spec:
+  providerRef:
+    name: altinity-clickhouse
+  topology:
+    type: standalone
+  components:
+    engine:
+      type: clickhouse

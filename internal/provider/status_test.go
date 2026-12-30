@@ -410,7 +410,7 @@ func TestStatusDesiredReplicas(t *testing.T) {
 			}},
 		// Keeper runs with its defaults, but only components of the
 		// Instance carry a count.
-		{"replicated without a keeper component", shardedInstance(2, 3),
+		{"replicated without a keeper component", withoutKeeper(shardedInstance(2, 3)),
 			[]controller.ComponentReplicas{{Component: common.ComponentEngine, Desired: 6}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -535,4 +535,11 @@ func countTypedReads(n *int) interceptor.Funcs {
 			return c.Get(ctx, key, obj, opts...)
 		},
 	}
+}
+
+// withoutKeeper drops the keeper component, as an Instance stored before
+// the replicated topology required it.
+func withoutKeeper(in *oecorev1.Instance) *oecorev1.Instance {
+	delete(in.Spec.Components, common.ComponentKeeper)
+	return in
 }

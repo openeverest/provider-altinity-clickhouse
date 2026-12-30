@@ -17,6 +17,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -36,6 +37,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -550,7 +552,11 @@ func buildCHIWired(c *controller.Context, l clusterLayout, keeper keeperWiring) 
 		return nil, err
 	}
 	resources := resolveResources(engine)
-	storageSize, storageClass := resolveStorage(engine)
+	_, storageClass := resolveStorage(engine)
+	storageSize, err := engineStorageSize(c, engine)
+	if err != nil {
+		return nil, err
+	}
 
 	settings, err := resolveEngineSettings(c, engine)
 	if err != nil {
@@ -656,7 +662,7 @@ func buildCHIWired(c *controller.Context, l clusterLayout, keeper keeperWiring) 
 }
 
 // buildCHK constructs the 3-node (Raft quorum) ClickHouseKeeperInstallation
-// from the keeper component, which is optional: defaults size it otherwise.
+// from the keeper component, whose storage size Validate requires.
 // Its ports follow the current step of the Keeper TLS switch.
 func buildCHK(c *controller.Context) (*chkv1.ClickHouseKeeperInstallation, error) {
 	step, _, err := planKeeperWiring(c)
@@ -892,89 +898,156 @@ func componentImage(
 	return "", fmt.Errorf("no image found for the %s component", name)
 }
 
-// resolveResources returns the engine's CPU and memory requirements,
-// defaulting to 1 CPU and 4Gi (see resourceRequirements).
+// resolveResources returns the engine's CPU and memory requirements (see
+// resourceRequirements). The provider sets no capacity of its own: an
+// engine without resources runs without requests or limits.
 func resolveResources(engine oecorev1.ComponentSpec) corev1.ResourceRequirements {
-	return resourceRequirements(engine.Resources, resource.MustParse("1"), resource.MustParse("4Gi"))
+	return resourceRequirements(engine.Resources)
 }
 
-// resolveStorage returns the storage size and optional storage class.
+// resolveStorage returns the engine's storage size, zero when the Instance
+// sets none, and its optional storage class. Validate requires the size; see
+// engineStorageSize for an Instance stored without one.
 func resolveStorage(engine oecorev1.ComponentSpec) (size resource.Quantity, storageClass *string) {
-	size = resource.MustParse("25Gi")
 	if engine.Storage == nil {
 		return
 	}
-	if !engine.Storage.Size.IsZero() {
-		size = engine.Storage.Size.DeepCopy()
-	}
+	size = engine.Storage.Size.DeepCopy()
 	storageClass = engine.Storage.StorageClass
 	return
 }
 
-// resolveKeeperResources returns the Keeper CPU and memory requirements,
-// defaulting to the small footprint Keeper needs (see resourceRequirements).
+// resolveKeeperResources returns the Keeper CPU and memory requirements (see
+// resourceRequirements): none when the keeper component sets none.
 func resolveKeeperResources(keeper oecorev1.ComponentSpec) corev1.ResourceRequirements {
-	return resourceRequirements(keeper.Resources,
-		resource.MustParse(common.KeeperDefaultCPU), resource.MustParse(common.KeeperDefaultMemory))
+	return resourceRequirements(keeper.Resources)
 }
 
-// resourceRequirements fills in the CPU and memory requests and limits of a
-// component. An unset limit is the default, raised to the request when that
-// is higher; an unset request equals the limit, so a component that sets only
-// limits gets the Guaranteed QoS class.
-func resourceRequirements(declared *corev1.ResourceRequirements, cpu, memory resource.Quantity) corev1.ResourceRequirements {
-	out := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
-	for name, fallback := range map[corev1.ResourceName]resource.Quantity{corev1.ResourceCPU: cpu, corev1.ResourceMemory: memory} {
-		var limit, request *resource.Quantity
-		if declared != nil {
-			if q, ok := declared.Limits[name]; ok && !q.IsZero() {
-				limit = &q
-			}
-			if q, ok := declared.Requests[name]; ok && !q.IsZero() {
-				request = &q
-			}
+// resourceRequirements returns the CPU and memory requests and limits a
+// component declares. An unset request equals the limit, so a component that
+// sets only limits gets the Guaranteed QoS class. Nothing is filled in
+// otherwise: a resource without a limit has none, and a zero value counts
+// as unset.
+func resourceRequirements(declared *corev1.ResourceRequirements) corev1.ResourceRequirements {
+	var out corev1.ResourceRequirements
+	if declared == nil {
+		return out
+	}
+	set := func(list *corev1.ResourceList, name corev1.ResourceName, q resource.Quantity) {
+		if *list == nil {
+			*list = corev1.ResourceList{}
 		}
-		effectiveLimit := fallback
+		(*list)[name] = q.DeepCopy()
+	}
+	for _, name := range []corev1.ResourceName{corev1.ResourceCPU, corev1.ResourceMemory} {
+		limit, hasLimit := declared.Limits[name]
+		hasLimit = hasLimit && !limit.IsZero()
+		request, hasRequest := declared.Requests[name]
+		hasRequest = hasRequest && !request.IsZero()
+		if hasLimit {
+			set(&out.Limits, name, limit)
+		}
 		switch {
-		case limit != nil:
-			effectiveLimit = *limit
-		case request != nil && request.Cmp(fallback) > 0:
-			effectiveLimit = *request
+		case hasRequest:
+			set(&out.Requests, name, request)
+		case hasLimit:
+			set(&out.Requests, name, limit)
 		}
-		effectiveRequest := effectiveLimit
-		if request != nil {
-			effectiveRequest = *request
-		}
-		out.Limits[name] = effectiveLimit.DeepCopy()
-		out.Requests[name] = effectiveRequest.DeepCopy()
 	}
 	return out
 }
 
-// resolveKeeperStorage returns the Keeper volume size and StorageClass. An
-// unset class keeps the one the deployed Keeper uses — volumes cannot move to
-// another class, and Keepers created before the keeper component existed
-// always used the cluster default — and otherwise follows the engine's.
+// engineStorageSize returns the size of the engine's volumes: the Instance's.
+// Validate requires it, but the runtime keeps applying a generation it synced
+// before when Validate now rejects it, reporting a SpecOutdated notice
+// (openeverest/openeverest#4099). An Instance stored without a size, before
+// the size was required, keeps the size of its deployed volumes, so that
+// nothing is resized.
+//
+// LEGACY: drop the fallback once no Instance can predate the required size.
+func engineStorageSize(c *controller.Context, engine oecorev1.ComponentSpec) (resource.Quantity, error) {
+	if size, _ := resolveStorage(engine); !size.IsZero() {
+		return size, nil
+	}
+	current := &chiv1.ClickHouseInstallation{}
+	found, err := getOptional(c, current, c.Name())
+	if err != nil {
+		return resource.Quantity{}, fmt.Errorf("read current ClickHouseInstallation: %w", err)
+	}
+	if found {
+		if vct := dataVolumeClaimTemplate(current); vct != nil {
+			if size, ok := vct.Spec.Resources.Requests[corev1.ResourceStorage]; ok && !size.IsZero() {
+				logLegacyStorageSize(c, enginePath, size)
+				return size.DeepCopy(), nil
+			}
+		}
+	}
+	return resource.Quantity{}, errors.New(storageSizeRequiredMessage(common.ComponentEngine))
+}
+
+// resolveKeeperStorage returns the Keeper volume size and StorageClass. The
+// size is the keeper component's; one stored without a size keeps the size
+// of the deployed Keeper's volumes, as for engineStorageSize. An unset class
+// keeps the one the deployed Keeper uses (volumes cannot move to another
+// class, and Keepers created before the keeper component existed always
+// used the cluster default), and otherwise follows the engine's.
 func resolveKeeperStorage(c *controller.Context, keeper oecorev1.ComponentSpec) (resource.Quantity, *string, error) {
-	size := resource.MustParse(common.KeeperDefaultStorage)
-	if keeper.Storage != nil && !keeper.Storage.Size.IsZero() {
+	var size resource.Quantity
+	if keeper.Storage != nil {
 		size = keeper.Storage.Size.DeepCopy()
+	}
+
+	current := &chkv1.ClickHouseKeeperInstallation{}
+	found, err := getOptional(c, current, keeperCRName(c.Name()))
+	if err != nil {
+		return size, nil, fmt.Errorf("read current ClickHouseKeeperInstallation: %w", err)
+	}
+	var vct *chiv1.VolumeClaimTemplate
+	if found {
+		vct = keeperVolumeClaimTemplate(current)
+	}
+	if size.IsZero() {
+		// LEGACY: see engineStorageSize.
+		deployed, ok := resource.Quantity{}, false
+		if vct != nil {
+			deployed, ok = vct.Spec.Resources.Requests[corev1.ResourceStorage]
+		}
+		if !ok || deployed.IsZero() {
+			return size, nil, errors.New(storageSizeRequiredMessage(common.ComponentKeeper))
+		}
+		logLegacyStorageSize(c, keeperPath, deployed)
+		size = deployed.DeepCopy()
 	}
 	if keeper.Storage != nil && keeper.Storage.StorageClass != nil {
 		return size, keeper.Storage.StorageClass, nil
 	}
-
-	current := &chkv1.ClickHouseKeeperInstallation{}
-	if err := c.Get(current, keeperCRName(c.Name())); err == nil {
-		if vct := keeperVolumeClaimTemplate(current); vct != nil {
-			return size, vct.Spec.StorageClassName, nil
-		}
-	} else if !apierrors.IsNotFound(err) {
-		return size, nil, fmt.Errorf("read current ClickHouseKeeperInstallation: %w", err)
+	if vct != nil {
+		return size, vct.Spec.StorageClassName, nil
 	}
-
 	_, engineClass := resolveStorage(c.Instance().Spec.Components[common.ComponentEngine])
 	return size, engineClass, nil
+}
+
+// storageSizeRequiredMessage is Validate's error for a component without a
+// storage size. On an Instance stored without one, the runtime reports it as
+// the SpecOutdated notice, so it says what happens to such an Instance too.
+func storageSizeRequiredMessage(component string) string {
+	preset := "clickhouse-standalone or clickhouse-replicated"
+	example := "25Gi"
+	if component == common.ComponentKeeper {
+		preset, example = "clickhouse-replicated", "10Gi"
+	}
+	return fmt.Sprintf("set the size of the %s volumes, for example %s: there is no default, since it depends on "+
+		"your data. The default presets (%s) carry one. An Instance stored without it keeps the size its volumes "+
+		"have, but a change to it is applied only once it sets the size", component, example, preset)
+}
+
+// logLegacyStorageSize logs the size an Instance stored without a storage
+// size keeps, for its owner to write into the Instance.
+func logLegacyStorageSize(c *controller.Context, path *field.Path, size resource.Quantity) {
+	log.FromContext(c.Context()).Info("The Instance sets no storage size; keeping the size of the deployed volumes. "+
+		"Set it in the Instance to change the Instance again.",
+		"field", path.Child("storage", "size").String(), "size", size.String())
 }
 
 func keeperVolumeClaimTemplate(chk *chkv1.ClickHouseKeeperInstallation) *chiv1.VolumeClaimTemplate {

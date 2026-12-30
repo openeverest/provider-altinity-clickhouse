@@ -305,13 +305,13 @@ spec:
                 cpu:
                   fieldParams:
                     defaultValue: 1
+                    helperText: Leave empty for no limit
                     label: CPU
                     unitLabel: CPU
                   path: spec.components.keeper.resources.limits.cpu
                   uiType: quantity
                   validation:
                     min: 0.5
-                    required: true
                 disk:
                   fieldParams:
                     defaultValue: 10
@@ -331,13 +331,13 @@ spec:
                 memory:
                   fieldParams:
                     defaultValue: 1
+                    helperText: Leave empty for no limit
                     label: Memory
                     unit: Gi
                   path: spec.components.keeper.resources.limits.memory
                   uiType: quantity
                   validation:
                     min: 1
-                    required: true
               componentsOrder:
                 - cpu
                 - memory
@@ -353,13 +353,13 @@ spec:
                 cpu:
                   fieldParams:
                     defaultValue: 2
+                    helperText: Leave empty for no limit
                     label: CPU
                     unitLabel: CPU
                   path: spec.components.engine.resources.limits.cpu
                   uiType: quantity
                   validation:
                     min: 1
-                    required: true
                 disk:
                   fieldParams:
                     defaultValue: 50
@@ -379,13 +379,13 @@ spec:
                 memory:
                   fieldParams:
                     defaultValue: 8
+                    helperText: Leave empty for no limit
                     label: Memory
                     unit: Gi
                   path: spec.components.engine.resources.limits.memory
                   uiType: quantity
                   validation:
                     min: 2
-                    required: true
               componentsOrder:
                 - cpu
                 - memory
@@ -604,13 +604,13 @@ spec:
                 cpu:
                   fieldParams:
                     defaultValue: 1
+                    helperText: Leave empty for no limit
                     label: CPU
                     unitLabel: CPU
                   path: spec.components.engine.resources.limits.cpu
                   uiType: quantity
                   validation:
                     min: 1
-                    required: true
                 disk:
                   fieldParams:
                     defaultValue: 25
@@ -630,13 +630,13 @@ spec:
                 memory:
                   fieldParams:
                     defaultValue: 4
+                    helperText: Leave empty for no limit
                     label: Memory
                     unit: Gi
                   path: spec.components.engine.resources.limits.memory
                   uiType: quantity
                   validation:
                     min: 1
-                    required: true
               componentsOrder:
                 - cpu
                 - memory

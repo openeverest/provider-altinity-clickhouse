@@ -7,7 +7,8 @@ spec:
     The provider's admission webhook: it rejects an invalid Instance with the
     field path, admits it while the provider is down and reports the errors
     once it is back, blocks an update only on errors the stored Instance did
-    not already have, and warns about a missing user Secret.
+    not already have, warns about a missing user Secret, and requires the
+    engine and Keeper storage sizes.
   # Scales the provider down, which every other case depends on.
   concurrent: false
   catch:
@@ -127,3 +128,18 @@ spec:
       cleanup:
         - script:
             content: kubectl -n default delete instances.core.openeverest.io/itest-ch-admission-nosecret --ignore-not-found --timeout=60s
+
+    - name: require-storage-sizes
+      try:
+        - script:
+            content: kubectl apply --dry-run=server -f 60-no-storage-size.yaml
+            check:
+              ($error != null): true
+              (contains($stderr, 'spec.components[engine].storage.size')): true
+              (contains($stderr, 'set the size of the engine volumes')): true
+        - script:
+            content: kubectl apply --dry-run=server -f 61-no-keeper-storage-size.yaml
+            check:
+              ($error != null): true
+              (contains($stderr, 'spec.components[keeper].storage.size')): true
+              (contains($stderr, 'spec.components[engine].storage.size')): false

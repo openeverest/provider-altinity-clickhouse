@@ -120,3 +120,28 @@ tls.key: {{ $cert.Key | b64enc }}
 ca.crt: {{ $ca.Cert | b64enc }}
 {{- end }}
 {{- end }}
+
+{{/*
+The default preset of each topology, by topology: the ClusterInstancePreset
+the chart renders for the enabled preset marked default: true. Clients match
+the default on provider and topology, so a default preset must name its
+topology, and a topology has at most one.
+*/}}
+{{- define "provider-altinity-clickhouse.defaultPresets" -}}
+{{- $defaults := dict }}
+{{- $names := dict }}
+{{- range $preset := .Values.presets }}
+{{- if and $preset.enabled $preset.default }}
+{{- $topology := dig "topology" "type" "" ($preset.spec | default dict) }}
+{{- if not $topology }}
+{{- fail (printf "preset %s is a default preset but sets no spec.topology.type: clients pick the default by provider and topology, so a default preset must name its topology" $preset.name) }}
+{{- end }}
+{{- if hasKey $names $topology }}
+{{- fail (printf "presets %s and %s are both the default for topology %q: set default on at most one" (get $names $topology) $preset.name $topology) }}
+{{- end }}
+{{- $_ := set $names $topology $preset.name }}
+{{- $_ := set $defaults $topology (printf "%s-%s" $.Values.provider.shortName $preset.name) }}
+{{- end }}
+{{- end }}
+{{- toYaml $defaults }}
+{{- end }}

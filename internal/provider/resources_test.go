@@ -45,34 +45,41 @@ func TestResolveResources(t *testing.T) {
 		limitCPU, limitMemory     string
 		requestCPU, requestMemory string
 	}{
-		{name: "defaults", limitCPU: "1", limitMemory: "4Gi", requestCPU: "1", requestMemory: "4Gi"},
+		{name: "unset: no requests or limits"},
+		{name: "empty: no requests or limits", declared: &corev1.ResourceRequirements{}},
 		{name: "limits only: requests follow", declared: &corev1.ResourceRequirements{Limits: list("2", "8Gi")},
 			limitCPU: "2", limitMemory: "8Gi", requestCPU: "2", requestMemory: "8Gi"},
-		{name: "requests only: default limits", declared: &corev1.ResourceRequirements{Requests: list("500m", "2G")},
-			limitCPU: "1", limitMemory: "4Gi", requestCPU: "500m", requestMemory: "2G"},
-		{name: "requests above the default limit raise it", declared: &corev1.ResourceRequirements{Requests: list("2", "")},
-			limitCPU: "2", limitMemory: "4Gi", requestCPU: "2", requestMemory: "4Gi"},
+		{name: "requests only: no limits", declared: &corev1.ResourceRequirements{Requests: list("500m", "2G")},
+			requestCPU: "500m", requestMemory: "2G"},
+		{name: "a CPU limit alone bounds only CPU", declared: &corev1.ResourceRequirements{Limits: list("2", "")},
+			limitCPU: "2", requestCPU: "2"},
 		{name: "both", declared: &corev1.ResourceRequirements{Requests: list("1", "2Gi"), Limits: list("2", "4Gi")},
 			limitCPU: "2", limitMemory: "4Gi", requestCPU: "1", requestMemory: "2Gi"},
-		{name: "a zero value counts as unset", declared: &corev1.ResourceRequirements{Limits: list("0", "")},
-			limitCPU: "1", limitMemory: "4Gi", requestCPU: "1", requestMemory: "4Gi"},
+		{name: "a zero value counts as unset", declared: &corev1.ResourceRequirements{Limits: list("0", "4Gi")},
+			limitMemory: "4Gi", requestMemory: "4Gi"},
+	}
+	quantity := func(l corev1.ResourceList, name corev1.ResourceName) string {
+		if q, ok := l[name]; ok {
+			return q.String()
+		}
+		return ""
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := resolveResources(oecorev1.ComponentSpec{Resources: tt.declared})
-			assert.Equal(t, tt.limitCPU, got.Limits.Cpu().String())
-			assert.Equal(t, tt.limitMemory, got.Limits.Memory().String())
-			assert.Equal(t, tt.requestCPU, got.Requests.Cpu().String())
-			assert.Equal(t, tt.requestMemory, got.Requests.Memory().String())
+			for _, got := range []corev1.ResourceRequirements{
+				resolveResources(oecorev1.ComponentSpec{Resources: tt.declared}),
+				resolveKeeperResources(oecorev1.ComponentSpec{Resources: tt.declared}),
+			} {
+				assert.Equal(t, tt.limitCPU, quantity(got.Limits, corev1.ResourceCPU))
+				assert.Equal(t, tt.limitMemory, quantity(got.Limits, corev1.ResourceMemory))
+				assert.Equal(t, tt.requestCPU, quantity(got.Requests, corev1.ResourceCPU))
+				assert.Equal(t, tt.requestMemory, quantity(got.Requests, corev1.ResourceMemory))
+				if tt.limitCPU == "" && tt.limitMemory == "" {
+					assert.Nil(t, got.Limits, "no empty limits list")
+				}
+			}
 		})
 	}
-}
-
-func TestResolveKeeperResourcesDefaults(t *testing.T) {
-	got := resolveKeeperResources(oecorev1.ComponentSpec{Resources: &corev1.ResourceRequirements{Requests: list("250m", "")}})
-	assert.Equal(t, common.KeeperDefaultCPU, got.Limits.Cpu().String())
-	assert.Equal(t, "250m", got.Requests.Cpu().String())
-	assert.Equal(t, common.KeeperDefaultMemory, got.Requests.Memory().String())
 }
 
 // The README example used to set requests, which were silently ignored.
@@ -87,6 +94,17 @@ func TestBuildCHIHonoursRequests(t *testing.T) {
 	container := chi.Spec.Templates.PodTemplates[0].Spec.Containers[0]
 	assert.Equal(t, "500m", container.Resources.Requests.Cpu().String())
 	assert.Equal(t, "2G", container.Resources.Requests.Memory().String())
-	assert.Equal(t, "1", container.Resources.Limits.Cpu().String())
-	assert.Equal(t, "4Gi", container.Resources.Limits.Memory().String())
+	assert.Empty(t, container.Resources.Limits, "the provider sets no limits of its own")
+}
+
+// An engine without resources runs without requests or limits.
+func TestBuildCHIWithoutResources(t *testing.T) {
+	instance := newTestInstance("db", "ns", "")
+	engine := instance.Spec.Components[common.ComponentEngine]
+	engine.Resources = nil
+	instance.Spec.Components[common.ComponentEngine] = engine
+
+	chi, err := buildCHI(newTestContext(t, instance), replicasLayout(1))
+	require.NoError(t, err)
+	assert.Equal(t, corev1.ResourceRequirements{}, chi.Spec.Templates.PodTemplates[0].Spec.Containers[0].Resources)
 }

@@ -58,9 +58,8 @@ func TestBuildCHKDefaults(t *testing.T) {
 	container := keeperContainer(chk)
 	// The default bundle runs Keeper at the engine's version.
 	assert.Equal(t, "clickhouse/clickhouse-keeper:26.8.31.2", container.Image)
-	assert.Equal(t, resource.MustParse("500m"), container.Resources.Limits[corev1.ResourceCPU])
-	assert.Equal(t, resource.MustParse("1Gi"), container.Resources.Limits[corev1.ResourceMemory])
-	assert.Equal(t, container.Resources.Limits, container.Resources.Requests)
+	// No resources of its own: the keeper component sets none.
+	assert.Equal(t, corev1.ResourceRequirements{}, container.Resources)
 
 	vct := chk.Spec.Templates.VolumeClaimTemplates[0].Spec
 	assert.Equal(t, resource.MustParse("10Gi"), vct.Resources.Requests[corev1.ResourceStorage])

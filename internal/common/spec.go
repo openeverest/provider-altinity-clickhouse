@@ -36,12 +36,6 @@ const (
 	// ComponentTypeClickHouseBackup is the clickhouse-backup component type.
 	ComponentTypeClickHouseBackup = "clickhouse-backup"
 
-	// KeeperDefaultCPU, KeeperDefaultMemory and KeeperDefaultStorage size each
-	// Keeper node when the keeper component does not say otherwise.
-	KeeperDefaultCPU     = "500m"
-	KeeperDefaultMemory  = "1Gi"
-	KeeperDefaultStorage = "10Gi"
-
 	// TopologyStandalone is the single-node topology name.
 	TopologyStandalone = "standalone"
 
