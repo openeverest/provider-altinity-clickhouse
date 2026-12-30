@@ -29,7 +29,10 @@ func TestPrivateKeys(t *testing.T) {
 		backupConfigLabel:             "altinity-clickhouse.providers.openeverest.io/backup-config",
 		backupStorageLabel:            "altinity-clickhouse.providers.openeverest.io/backup-storage",
 		backupUserAppliedAnnotation:   "altinity-clickhouse.providers.openeverest.io/backup-user-applied-at",
-		backupConfigAppliedAnnotation: "altinity-clickhouse.providers.openeverest.io/backup-config-applied-at",
+		backupPathAppliedAnnotation:   "altinity-clickhouse.providers.openeverest.io/backup-path-applied",
+		scheduleNameAnnotation:        "altinity-clickhouse.providers.openeverest.io/schedule-name",
+		scheduleStorageAnnotation:     "altinity-clickhouse.providers.openeverest.io/schedule-storage",
+		lastMirroredAnnotation:        "altinity-clickhouse.providers.openeverest.io/last-mirrored",
 		credentialsRevisionAnnotation: "altinity-clickhouse.providers.openeverest.io/credentials-revision",
 	} {
 		assert.Equal(t, want, key)

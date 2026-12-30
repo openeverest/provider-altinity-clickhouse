@@ -78,6 +78,11 @@ func (p *Provider) Validate(in controller.ValidationInput) controller.Validation
 	errs := validateEngine(in.Instance, engine)
 	errs = append(errs, validateTLS(in.Instance)...)
 	errs = append(errs, validateKeeper(in.Instance)...)
+	if in.Old == nil && in.Instance.Spec.DataSource != nil && !layoutOf(in.Instance).keeper {
+		errs = append(errs, field.Forbidden(field.NewPath("spec", "dataSource"), "restoring "+restoreNeedsKeeper))
+	}
+	_, scheduleErrs := backupSchedules(in.Instance)
+	errs = append(errs, scheduleErrs...)
 	errs = append(errs, validateTransitions(&in.Provider.Spec, in.Instance, in.Old)...)
 	return controller.ValidationResult{
 		Errors:   errs,

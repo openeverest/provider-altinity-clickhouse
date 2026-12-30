@@ -39,6 +39,21 @@ Installs an S3 mock and provisions a replicated Instance. It asserts the
 Altinity backup sidecar, takes an on-demand backup, drops and restores a
 replicated table, and verifies the restored row on every replica.
 
+### `backup-schedule`
+
+A schedule that runs every minute and keeps 2 backups. Each gets a `Backup`, and
+the oldest goes with its data. With the schedule disabled, a deleted `Backup` takes
+its data along and does not come back, and another one is restored. It stays when
+the schedule is removed, and when the retention of the same schedule, added again,
+removes a newer one.
+
+### `restore-new-instance`
+
+Deletes a replicated Instance, keeping its `Backup`, and seeds a new one with it
+(`spec.dataSource`), which must not be `Ready` before. Then restores the same
+`Backup` into the running Instance. The schedule of the new Instance waits for
+both and writes to the Instance's own path; the source's backup stays unchanged.
+
 ### `standalone`
 
 Provisions a standalone (single-replica) Instance and asserts:

@@ -32,6 +32,7 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	storagev1 "k8s.io/api/storage/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -67,6 +68,7 @@ type Provider struct {
 	// unreplicatedTables replaces the query of the running cluster in tests.
 	unreplicatedTables func(*controller.Context) ([]string, error)
 	lostTables         *lostTables
+	unreplicated       unreplicatedCheck
 }
 
 // New creates a new Provider instance.
@@ -92,6 +94,8 @@ func New() *Provider {
 			WatchConfigs: []controller.WatchConfig{
 				controller.WatchOwned(&chiv1.ClickHouseInstallation{}),
 				controller.WatchOwned(&chkv1.ClickHouseKeeperInstallation{}),
+				// Its status is all that tells of a scheduled backup.
+				controller.WatchOwned(&chiv1.ClickHouseBackupSchedule{}),
 				// The credentials Secret, so editing a password rotates it. Only
 				// this provider's Secrets: other providers' Instances own Secrets
 				// too, and the runtime would reconcile those Instances here.
@@ -139,6 +143,10 @@ func (p *Provider) Sync(c *controller.Context) error {
 	topology := c.Instance().GetTopologyType()
 	l.Info("Syncing ClickHouse instance", "name", c.Name(), "topology", topology)
 
+	if err := seedInstance(c); err != nil {
+		return err
+	}
+
 	// Provision the application user credentials before creating the CHI so the
 	// operator can resolve the referenced Secret on first apply.
 	if _, err := ensureCredentials(c); err != nil {
@@ -151,6 +159,10 @@ func (p *Provider) Sync(c *controller.Context) error {
 		if err := ensureTLS(c); err != nil {
 			return err
 		}
+	}
+	scheduleErr, err := p.syncBackupSchedules(c)
+	if err != nil {
+		return fmt.Errorf("sync backup schedules: %w", err)
 	}
 	if err := ensureBackupStorageSecret(c); err != nil {
 		return err
@@ -172,7 +184,40 @@ func (p *Provider) Sync(c *controller.Context) error {
 	if err := keepNewVolumes(c); err != nil {
 		return err
 	}
-	return syncErr
+	if syncErr != nil {
+		return syncErr
+	}
+	return scheduleErr
+}
+
+// seedInstance restores the backup of spec.dataSource into a new Instance. The
+// Restore exists before the CHI, so that the backup sidecars start with the
+// path they are to restore from.
+//
+// Releases up to 0.6.3 ignored the field, and restoring now would overwrite what
+// their Instances hold since. Those have a CHI without the condition, which is
+// why a new one gets no CHI before the condition is recorded.
+func seedInstance(c *controller.Context) error {
+	recorded := c.Instance().Spec.DataSource == nil ||
+		meta.FindStatusCondition(c.Instance().Status.Conditions, oecorev1.ConditionDataSourceReady) != nil
+	if !recorded {
+		found, err := getOptional(c, &chiv1.ClickHouseInstallation{}, c.Name())
+		if err != nil {
+			return fmt.Errorf("get ClickHouseInstallation: %w", err)
+		}
+		if found {
+			log.FromContext(c.Context()).Info("Ignoring spec.dataSource, as the release that created the Instance did")
+			c.SetDataSourceStatus(controller.DataSourceStatus{Done: true, State: controller.DataSourceStateNone})
+			return nil
+		}
+	}
+	if _, err := c.ReconcileDataSource(); err != nil {
+		return fmt.Errorf("reconcile data source: %w", err)
+	}
+	if !recorded {
+		return controller.WaitForDuration("the data source to be recorded", time.Second)
+	}
+	return nil
 }
 
 // syncStandalone applies the CHI for a single-node deployment.
@@ -293,6 +338,10 @@ func (p *Provider) Cleanup(c *controller.Context) error {
 
 	if p.lostTables != nil {
 		p.lostTables.forget(c)
+	}
+	p.unreplicated.forget(c)
+	if err := deleteBackupSchedules(c); err != nil {
+		return err
 	}
 	if err := syncReclaimPolicy(c); err != nil {
 		return err

@@ -16,6 +16,7 @@ package provider
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -254,8 +255,10 @@ func TestFinishedRestoreStaysFinished(t *testing.T) {
 
 func TestActiveBackupRestoreSkipsFinishedRestores(t *testing.T) {
 	instance, credentials := backupTestInstance()
+	instance.Spec.Topology = &oecorev1.TopologySpec{Type: common.TopologyReplicated}
 	source := backupTestBackup("source", instance.Name)
 	source.Status.Path = "backups/source"
+	source.Status.State = backupv1.BackupStateSucceeded
 	newRestore := func(name string, age time.Duration) *backupv1.Restore {
 		restore := &backupv1.Restore{ObjectMeta: metav1.ObjectMeta{
 			Name: name, Namespace: instance.Namespace, CreationTimestamp: metav1.NewTime(time.Now().Add(-age)),
@@ -350,35 +353,6 @@ func TestSyncBackupUsesNativeClickHouseBackup(t *testing.T) {
 	assert.Equal(t, backup.UID, operatorBackup.OwnerReferences[0].UID)
 }
 
-func TestCrossInstanceRestoreIsRejected(t *testing.T) {
-	instance, credentials := backupTestInstance()
-	source := backupTestBackup("source-backup", "source")
-	source.Status.Path = "team/backups/ns/source/source-uid/s3"
-	source.Status.State = backupv1.BackupStateSucceeded
-	restore := &backupv1.Restore{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "restore-source", Namespace: instance.Namespace, UID: types.UID("restore-uid"),
-		},
-		Spec: backupv1.RestoreSpec{
-			InstanceRef: commonv1.ObjectRef{Name: instance.Name},
-			DataSource: backupv1.DataSource{
-				Type: backupv1.DataSourceTypeBackup,
-				Backup: &backupv1.DataSourceBackup{
-					BackupRef: commonv1.ObjectRef{Name: source.Name},
-				},
-			},
-		},
-	}
-	storage, storageSecret := backupTestStorage()
-	c := newTestContext(t, instance, credentials, source, restore, backupAccepted(storage), storageSecret)
-
-	status, err := New().SyncRestore(c, restore)
-	require.NoError(t, err)
-	assert.Equal(t, backupv1.RestoreStateFailed, status.State)
-	assert.Contains(t, status.Message, "Cross-Instance")
-	assert.Error(t, c.Get(&chiv1.ClickHouseRestore{}, restore.Name))
-}
-
 func TestCleanupBackupDeletesRemoteDataBeforeOperatorResource(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	backup := backupTestBackup("nightly", instance.Name)
@@ -415,6 +389,7 @@ func TestCleanupBackupDeletesRemoteDataBeforeOperatorResource(t *testing.T) {
 
 func backupTestInstance() (*oecorev1.Instance, *corev1.Secret) {
 	instance := newTestInstance("db", "ns", "")
+	instance.UID = types.UID("instance-uid")
 	instance.Spec.Backup = &oecorev1.InstanceBackupSpec{
 		Enabled:  true,
 		ClassRef: commonv1.ObjectRef{Name: backupClassName},
@@ -435,9 +410,10 @@ func backupTestInstance() (*oecorev1.Instance, *corev1.Secret) {
 }
 
 // backupTestSidecarSecrets are the Secrets of the operator for a cluster whose
-// sidecars have used the backup user for a while.
+// sidecars have used the backup user and the storage path of backupTestInstance
+// for a while.
 func backupTestSidecarSecrets(instance string) (generated, sidecar *corev1.Secret) {
-	return &corev1.Secret{
+	generated, sidecar = &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: backupOperatorCredentialsSecretName(instance), Namespace: "ns",
 			Annotations: map[string]string{backupUserAppliedAnnotation: "2026-01-01T00:00:00Z"},
@@ -454,33 +430,51 @@ func backupTestSidecarSecrets(instance string) (generated, sidecar *corev1.Secre
 			backupConfigKey: []byte("clickhouse:\n  username: openeverest_backup\n  password: backup-password\n"),
 		},
 	}
+	backupTestSidecarsUse(generated, sidecar, backupTestPath)
+	return generated, sidecar
+}
+
+const backupTestPath = "team/backups/ns/db/instance-uid/s3"
+
+// backupTestSidecarsUse has the sidecars use a path of backupTestStorage for a
+// while already.
+func backupTestSidecarsUse(generated, sidecar *corev1.Secret, path string) {
+	user, _, _ := strings.Cut(string(sidecar.Data[backupConfigKey]), "s3:\n")
+	config := []byte(user + "s3:\n  endpoint: http://minio:9000\n  bucket: backups\n  access_key: access\n" +
+		"  path: " + path + "/{cluster}/{shard}\n")
+	hash, err := backupStorageHash(config)
+	if err != nil {
+		panic(err)
+	}
+	sidecar.Data[backupConfigKey] = config
+	generated.Annotations[backupPathAppliedAnnotation] = hash + " 2026-01-01T00:00:00Z"
 }
 
 func backupTestStorage() (*backupv1.BackupStorage, *corev1.Secret) {
 	return &backupv1.BackupStorage{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "s3", Namespace: "ns", UID: types.UID("storage-uid"), Generation: 1,
-		},
-		Spec: backupv1.BackupStorageSpec{
-			BackupStorageClassRef: commonv1.ObjectRef{Name: "s3"},
-			Location: backupv1.BackupStorageLocation{
-				ObjectStore: &backupv1.ObjectStoreLocation{Bucket: "backups", Prefix: "team"},
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "s3", Namespace: "ns", UID: types.UID("storage-uid"), Generation: 1,
 			},
-			Parameters: &runtime.RawExtension{Raw: []byte(
-				`{"region":"us-east-1","endpointURL":"http://minio:9000","forcePathStyle":true,"implementation":"minio"}`,
-			)},
-			Authentication: commonv1.Authentication{
-				Mode:                 "AccessKey",
-				CredentialsSecretRef: &commonv1.SecretRef{Name: "s3-credentials"},
+			Spec: backupv1.BackupStorageSpec{
+				BackupStorageClassRef: commonv1.ObjectRef{Name: "s3"},
+				Location: backupv1.BackupStorageLocation{
+					ObjectStore: &backupv1.ObjectStoreLocation{Bucket: "backups", Prefix: "team"},
+				},
+				Parameters: &runtime.RawExtension{Raw: []byte(
+					`{"region":"us-east-1","endpointURL":"http://minio:9000","forcePathStyle":true,"implementation":"minio"}`,
+				)},
+				Authentication: commonv1.Authentication{
+					Mode:                 "AccessKey",
+					CredentialsSecretRef: &commonv1.SecretRef{Name: "s3-credentials"},
+				},
 			},
-		},
-	}, &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "s3-credentials", Namespace: "ns"},
-		Data: map[string][]byte{
-			"AWS_ACCESS_KEY_ID":     []byte("access"),
-			"AWS_SECRET_ACCESS_KEY": []byte("secret"),
-		},
-	}
+		}, &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "s3-credentials", Namespace: "ns"},
+			Data: map[string][]byte{
+				"AWS_ACCESS_KEY_ID":     []byte("access"),
+				"AWS_SECRET_ACCESS_KEY": []byte("secret"),
+			},
+		}
 }
 
 func backupAccepted(storage *backupv1.BackupStorage) *backupv1.BackupStorage {

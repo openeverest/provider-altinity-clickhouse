@@ -85,9 +85,9 @@ Stateful workloads additionally report:
 | Persistent storage | ✅ | `spec.components.engine.storage`; volumes are deleted with the Instance unless retained, see [Data retention](#data-retention) |
 | Storage expansion | ✅ | when the StorageClass allows volume expansion; growing volumes on one that does not is rejected |
 | Backups (on demand) | ✅ | full backups to one S3-compatible `BackupStorage`; managed by Altinity's backup CR |
-| Backups (scheduled) | ❌ | not supported yet; tracked in #114 |
+| Backups (scheduled) | ✅ | minutely to monthly, with retention by number or time; see [Scheduled backups](#scheduled-backups) |
 | Point-in-time recovery | ❌ | planned |
-| Restore | ✅ | restore a full backup into the source Instance |
+| Restore | ✅ | restore a full backup into its own Instance, another one or a new one |
 
 ## Prerequisites
 
@@ -614,8 +614,7 @@ Instance created by those versions recovers through a held
 Until it is approved, backups go on as before, without the check for tables that are not
 replicated, and clients stay locked out.
 
-Recurring schedules are not supported yet; they are tracked in #114. Time-based
-retention and point-in-time recovery are also not supported.
+Point-in-time recovery is not supported.
 
 A backup reads one replica of each shard, which has all rows of the replicated tables. Tables
 of other engines, such as `MergeTree`, may have different rows on each replica. With several
@@ -633,9 +632,100 @@ spec:
 
 On-demand backups set `deletionPolicy: Delete` by default. The provider
 deletes their remote data before removing the operator `ClickHouseBackup`;
-use `Retain` to keep the objects in storage. Restores accept a successful
-on-demand `Backup` from the same Instance. Cross-Instance restore is not
-supported yet; it is tracked in #114 too.
+use `Retain` to keep the objects in storage.
+
+#### Scheduled backups
+
+```yaml
+spec:
+  backup:
+    storages:
+      - storageRef:
+          name: application-backups
+        schedules:
+          - name: nightly
+            enabled: true
+            cron: "30 2 * * *"   # UTC
+            retention:
+              type: Count
+              count: 7
+```
+
+The operator runs the schedules, as one `ClickHouseBackupSchedule` each, and supports these
+times:
+
+| Runs | `cron` |
+|---|---|
+| every minute | `* * * * *` |
+| every hour | `15 * * * *` |
+| every 6 hours | `15 */6 * * *` or `15 2,8,14,20 * * *` |
+| daily | `30 2 * * *` |
+| weekly | `30 2 * * 0` |
+| monthly, on day 1 to 28 | `30 2 1 * *` |
+
+An Instance with another one is rejected. Every backup a schedule takes gets a `Backup` with
+the schedule in `spec.scheduleName`, which can be restored or deleted like any other.
+
+- **Retention** is a number of backups. A duration is converted to it: `7d` keeps 7 backups of a
+  daily schedule, also when some of its runs failed. The operator deletes older backups after the
+  next successful one, and their `Backup` goes with them. Without `retention`, all stay.
+  Changing the times of a schedule keeps the backups it has until they expire as before.
+- **Failed runs** keep their `Backup`, with the reason, for the last 3 of them. The operator does
+  not retry; the next run is the retry.
+- **While a restore runs**, and while the schedule is disabled, no backup starts. Afterwards the
+  operator makes up for the last run it missed, so one can start right away.
+- **Removing a schedule**, or turning backups off, keeps its backups. Nothing expires them any more,
+  also not when you add the schedule again; delete them yourself.
+- **Tables that are not replicated** suspend the schedules of an Instance with several replicas per
+  shard while they have rows, and the `BackupConfigured` condition names them. Set
+  `allowNonReplicatedTables: true` in the `parameters` of the schedule to back up regardless.
+  The provider checks about once a minute, so a run right after such a table got its first rows
+  can still miss some.
+
+#### Restore
+
+A `Restore` takes a successful `Backup` of the same Instance or of another one in the namespace,
+which need not exist any more. To keep the Backups of an Instance when deleting it, set its
+`spec.deletionPolicy` to `Orphan`: the default deletes them with their data.
+
+> **Limitation:** OpenEverest 2.0.0-rc.1 cannot delete a kept Backup while its Instance does not exist: it
+> stays `Deleting`. Delete the Backups you do not need before the Instance.
+
+The target needs the replicated topology: the operator restores tables `ON CLUSTER`, which needs
+Keeper. A standalone Instance can be backed up, but a restore into it is refused. Restore its
+backups into a replicated Instance instead; tables that are not replicated then have their rows
+on one replica only.
+
+A `Restore` that fails while it runs keeps the schedules of its Instance suspended, so that a half-restored
+database does not replace good backups. Delete the `Restore` to resume them.
+
+A new Instance can start with the data of a backup. It is not `Ready` before the restore is done:
+
+```yaml
+spec:
+  dataSource:
+    type: Backup
+    backup:
+      backupRef:
+        name: nightly-backup
+```
+
+Releases up to 0.6.3 ignored `dataSource`. An Instance they created keeps the data it has: the
+field stays without effect there.
+
+For a backup of another Instance:
+
+- The target needs `spec.backup` with the storage the backup is in, the same number of shards, and
+  the same or a newer ClickHouse version. The number of replicas may differ. A backup with more
+  or fewer shards is refused before anything changes.
+- Users, roles and grants created with SQL are restored too. The password of `admin` stays the
+  target's.
+- The restore waits for running backups of the target, then points its backup sidecars at the
+  source's path and back, which takes a few minutes each way without restarting ClickHouse.
+- The retention of the source goes on. Make sure it does not expire the backup during the restore.
+
+Restoring a `Backup` that was imported from outside OpenEverest is not supported yet; it is
+tracked in #114.
 
 A restore drops the tables of the backup and creates them again. Stop the applications first:
 one that writes loses those rows, and one that runs `CREATE TABLE IF NOT EXISTS` in between

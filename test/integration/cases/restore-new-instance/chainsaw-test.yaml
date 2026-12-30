@@ -1,0 +1,42 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: restore-new-instance
+spec:
+  description: |
+    A new Instance is seeded with the backup of one that no longer exists, and
+    a running Instance is restored from it, both while the Instance has a
+    schedule. Its own backups go to its own path afterwards.
+  timeouts:
+    exec: 45m
+    cleanup: 5m
+  catch:
+    - script:
+        content: kubectl get instance,backup,restore,chi,chb,chbs,chr,chk,backupstorage -n default -o yaml || true
+    - script:
+        content: kubectl logs -n default -l app.kubernetes.io/name=provider-altinity-clickhouse --tail=300 || true
+    - script:
+        content: kubectl logs -n default -l app.kubernetes.io/name=operator --all-containers --tail=500 || true
+  steps:
+    - name: install
+      try:
+        - script:
+            timeout: 10m
+            content: . ../../lib/s3.sh && s3_up
+        - apply:
+            file: 10-instance.yaml
+    - name: restore-new-instance
+      try:
+        - script:
+            content: sh ./restore.sh
+      finally:
+        - script:
+            timeout: 10m
+            content: |
+              kubectl delete restores.backup.openeverest.io,backups.backup.openeverest.io -n default --all --timeout=3m || true
+              for name in itest-ch-source itest-ch-target; do
+                kubectl delete instances.core.openeverest.io "$name" -n default --ignore-not-found --timeout=3m || true
+                kubectl delete pvc -n default -l "clickhouse.altinity.com/chi=$name" --ignore-not-found --wait=false
+                kubectl delete pvc -n default -l "clickhouse-keeper.altinity.com/chk=$name-keeper" --ignore-not-found --wait=false
+              done
+              . ../../lib/s3.sh && s3_down

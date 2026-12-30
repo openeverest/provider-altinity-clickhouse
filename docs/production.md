@@ -160,22 +160,36 @@ tables, which needs the repair above.
 The shipped BackupClass supports:
 
 - on-demand full backup to one S3-compatible storage;
+- schedules, from every minute to monthly, with retention by number or time;
 - remote deletion according to `deletionPolicy`;
-- restore of a successful backup into the same Instance.
+- restore of a successful backup into its own Instance, another one or a new one.
 
 A backup reads one replica of each shard. On clusters with several replicas per
-shard it refuses to start while non-replicated tables have rows, because it
-could miss some of them.
+shard it refuses to start, and schedules are suspended, while non-replicated
+tables have rows, because it could miss some of them.
 
 It does not support:
 
-- scheduled backups or retention;
-- restore into a replacement Instance;
+- restore of backups taken outside OpenEverest;
 - point-in-time recovery;
 - transactional consistency across multiple shards.
 
-Schedules and cross-Instance restore are tracked in
-[#114](https://github.com/openeverest/provider-altinity-clickhouse/issues/114).
+**What you can lose (RPO).** Everything written since the start of the last
+successful backup: up to one interval of the schedule plus the time a backup
+takes, and one more interval for each failed run. Alert on the age of the newest
+`Backup` that succeeded, not on failures alone: a suspended schedule has none.
+
+**Consistency.** Each shard is backed up on its own, at a slightly different
+time. After a restore, a write that went to several shards can be there on some
+of them only, and so can rows of two tables written together. Stop the writes
+during the backup if that matters.
+
+**How long a restore takes (RTO).** Creating the new Instance, about 5 minutes
+of preparation, and the download and attachment of all data. Only a drill with
+your data tells: create an Instance with `spec.dataSource` from the latest
+backup, check it, and delete it. Do it regularly, and before you rely on the
+backups. Keep the Backups of an Instance you delete with
+`spec.deletionPolicy: Orphan`.
 
 Keeper is not part of an engine backup. A restore drill must therefore include
 schema and Keeper/coordination recovery assumptions appropriate to the

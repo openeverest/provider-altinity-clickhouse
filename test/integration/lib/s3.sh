@@ -13,3 +13,9 @@ s3_up() {
 }
 
 s3_down() { kubectl delete -f "$s3_manifest" --ignore-not-found --wait=false; }
+
+# s3_keys <prefix>: the objects of the bucket under the prefix, one per line.
+s3_keys() {
+  kubectl get --raw "/api/v1/namespaces/default/services/clickhouse-backup-s3:s3/proxy/backups?list-type=2&prefix=$1" |
+    grep -o '<Key>[^<]*' | cut -c6- || true
+}
