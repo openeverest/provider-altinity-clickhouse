@@ -231,7 +231,7 @@ kubectl get providers.core.openeverest.io altinity-clickhouse
 Create an instance:
 
 ```yaml
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: my-instance
@@ -452,7 +452,7 @@ To have the company CA sign the certificate and clients connect to
      components:
        engine:
          service:
-           serviceType: LoadBalancer
+           type: LoadBalancer
    ```
 
 3. Point `analytics.company.com` at the address in `host` of the connection
@@ -655,7 +655,7 @@ error names the Instance field at fault, such as
 - shrinking `storage.size`, or changing `storage.storageClass` after creation;
 - growing `storage.size` when the volumes' StorageClass does not allow volume
   expansion (the operator could not resize them);
-- changing the topology from `replicated` to `standalone`;
+- changing the topology (OpenEverest refuses any change to it as well);
 - removing shards (`numShards` below the running cluster's): their data would be lost;
 - fewer than 2 replicas in a `replicated` Instance with a single shard;
 - downgrading ClickHouse below the running version (images whose tags are not
@@ -793,13 +793,9 @@ replica count, placement, TLS, monitoring, recovery, and failure-testing require
 Standalone and lower-availability replicated layouts remain valid for development and other
 workloads that accept those tradeoffs.
 
-A running `standalone` Instance can switch to `replicated` through the API (the UI
-fixes the topology at creation): set `spec.topology.type: replicated` and at least 2
-replicas. The provider provisions Keeper, then rolls ClickHouse onto it and adds the
-replicas. Existing tables are not converted: a `MergeTree` table keeps its rows on the
-first replica, and the new replicas get its schema with no rows. To replicate the data,
-create a `ReplicatedMergeTree` table `ON CLUSTER '{cluster}'` and
-`INSERT INTO … SELECT` from the old one. Switching back to `standalone` is rejected.
+The topology is fixed when the Instance is created. OpenEverest refuses any change to
+`spec.topology.type` of a running Instance, so a `standalone` Instance cannot switch to
+`replicated`: create a `replicated` Instance and copy the data into it.
 
 ### Sharding
 
@@ -840,8 +836,6 @@ spec:
   moved onto the new shards. New rows written through a `Distributed` table spread over
   all shards. Tables of other engines are not copied onto new shards.
 - **Removing shards** is rejected: their data would be lost.
-- A `standalone` Instance can switch to `replicated` with several shards at once
-  (see above); its data stays on the first shard.
 
 ### ClickHouse Keeper
 

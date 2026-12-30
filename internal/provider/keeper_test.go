@@ -24,15 +24,15 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
 
 // withKeeper returns a copy of instance with mutate applied to its keeper
 // component, creating the component if needed.
-func withKeeper(instance *corev1alpha1.Instance, mutate func(*corev1alpha1.ComponentSpec)) *corev1alpha1.Instance {
+func withKeeper(instance *oecorev1.Instance, mutate func(*oecorev1.ComponentSpec)) *oecorev1.Instance {
 	out := instance.DeepCopy()
 	keeper := out.Spec.Components[common.ComponentKeeper]
 	mutate(&keeper)
@@ -40,7 +40,7 @@ func withKeeper(instance *corev1alpha1.Instance, mutate func(*corev1alpha1.Compo
 	return out
 }
 
-func mustBuildCHK(t *testing.T, instance *corev1alpha1.Instance, live ...client.Object) (*chkv1.ClickHouseKeeperInstallation, *controller.Context) {
+func mustBuildCHK(t *testing.T, instance *oecorev1.Instance, live ...client.Object) (*chkv1.ClickHouseKeeperInstallation, *controller.Context) {
 	t.Helper()
 	c := newTestContext(t, instance, live...)
 	chk, err := buildCHK(c)
@@ -72,12 +72,12 @@ func TestBuildCHKDefaults(t *testing.T) {
 
 func TestBuildCHKFromKeeperComponent(t *testing.T) {
 	ssd := "ssd"
-	instance := withKeeper(newReplicatedTestInstance(""), func(k *corev1alpha1.ComponentSpec) {
+	instance := withKeeper(newReplicatedTestInstance(""), func(k *oecorev1.ComponentSpec) {
 		k.Image = "registry.example/keeper:25.8.1"
 		k.Resources = &corev1.ResourceRequirements{Limits: corev1.ResourceList{
 			corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("4Gi"),
 		}}
-		k.Storage = &corev1alpha1.Storage{Size: resource.MustParse("20Gi"), StorageClass: &ssd}
+		k.Storage = &oecorev1.Storage{Size: resource.MustParse("20Gi"), StorageClass: &ssd}
 	})
 	chk, _ := mustBuildCHK(t, instance)
 

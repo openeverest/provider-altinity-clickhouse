@@ -7,8 +7,9 @@
 # Policy (see definition/README.md, "Keeping the catalog current"):
 # - New bundles track ClickHouse LTS lines only (YY.3 and YY.8), at the latest
 #   patch; Keeper follows the engine version.
-# - Versions past ClickHouse's end of support stay listed with `deprecated:
-#   true`, so existing instances keep resolving and get a warning condition.
+# - Versions past ClickHouse's end of support stay listed with `stage:
+#   Deprecated`, so existing instances keep resolving and get a warning
+#   condition.
 #   Never delete a version or bundle an instance may still use.
 # - A bundle may move to a newer patch (existing instances get it as a held
 #   maintenance action), never backwards, and never to an older Keeper.
@@ -23,16 +24,16 @@ componentTypes:
       image: clickhouse/clickhouse-server:26.3.56.2
     - version: "25.3.14.14"
       image: clickhouse/clickhouse-server:25.3.14.14
-      deprecated: true
+      stage: Deprecated
     - version: "25.3.5"
       image: clickhouse/clickhouse-server:25.3.5
-      deprecated: true
+      stage: Deprecated
     - version: "25.5.2"
       image: clickhouse/clickhouse-server:25.5.2
-      deprecated: true
+      stage: Deprecated
     - version: "24.8.14"
       image: clickhouse/clickhouse-server:24.8.14
-      deprecated: true
+      stage: Deprecated
 
   # ClickHouse Keeper (replicated topology).
   clickhouse-keeper:
@@ -44,10 +45,10 @@ componentTypes:
       image: clickhouse/clickhouse-keeper:26.3.56.2
     - version: "25.3.14.14"
       image: clickhouse/clickhouse-keeper:25.3.14.14
-      deprecated: true
+      stage: Deprecated
     - version: "25.3.5"
       image: clickhouse/clickhouse-keeper:25.3.5
-      deprecated: true
+      stage: Deprecated
 
   clickhouse-backup:
     defaultVersion: "2.8.3"

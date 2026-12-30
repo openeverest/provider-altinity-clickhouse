@@ -10,7 +10,7 @@ backupStorageClasses:
       insecureSkipVerify: Supported
 
 providerManaged:
-  supportsPITR: false
+  pitr: None
   limits:
     maxStorages: 1
     maxPITREnabledStorages: 0

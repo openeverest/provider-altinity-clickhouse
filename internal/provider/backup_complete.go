@@ -31,8 +31,8 @@ import (
 	chconfig "github.com/altinity/clickhouse-operator/pkg/model/chi/config"
 	corev1 "k8s.io/api/core/v1"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	clickhousebackup "github.com/openeverest/provider-altinity-clickhouse/definition/backupclasses/clickhouse-backup"
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
@@ -71,7 +71,7 @@ FORMAT TSVRaw`
 // data out, or "" when it would not. The operator backs up one replica of each
 // shard, so rows that a table does not replicate are lost when they are on
 // another one, and the backup would still succeed.
-func (p *Provider) checkBackupComplete(c *controller.Context, backup *backupv1alpha1.Backup) (string, error) {
+func (p *Provider) checkBackupComplete(c *controller.Context, backup *backupv1.Backup) (string, error) {
 	if layout(c).replicas < 2 {
 		return "", nil
 	}

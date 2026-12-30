@@ -1,5 +1,5 @@
 # Dropping the entry deletes its binding.
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringBinding
 metadata:
   namespace: default

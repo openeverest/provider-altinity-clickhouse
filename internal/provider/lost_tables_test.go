@@ -25,8 +25,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -49,7 +49,7 @@ func TestReportLostTables(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name     string
-		instance *corev1alpha1.Instance
+		instance *oecorev1.Instance
 		reported bool
 		steps    []step
 	}{
@@ -93,7 +93,7 @@ func TestReportLostTables(t *testing.T) {
 				}
 				if tc.reported {
 					instance.Status.Conditions = []metav1.Condition{{
-						Type: corev1alpha1.ConditionEngineHealthy, Status: metav1.ConditionFalse, Reason: reasonReplicaLostTables,
+						Type: oecorev1.ConditionEngineHealthy, Status: metav1.ConditionFalse, Reason: reasonReplicaLostTables,
 					}}
 				}
 				c := newTestContext(t, instance, &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{

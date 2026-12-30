@@ -29,11 +29,11 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/contract"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	"github.com/openeverest/openeverest/api/v2/contract"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -79,7 +79,7 @@ func TestBackupStorageSecretCleanupIsInstanceScoped(t *testing.T) {
 				contract.ProviderLabel: common.ProviderName,
 			},
 			OwnerReferences: []metav1.OwnerReference{{
-				APIVersion: corev1alpha1.GroupVersion.String(), Kind: "Instance",
+				APIVersion: oecorev1.GroupVersion.String(), Kind: "Instance",
 				Name: "target", UID: types.UID("target-uid"), Controller: &controllerFlag,
 			}},
 		},
@@ -148,6 +148,7 @@ func TestBackupSidecarsGetTheirOwnUser(t *testing.T) {
 func TestBackupUserIsThereBeforeTheCluster(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	instance.UID = "instance-uid"
+	credentials.OwnerReferences[0].UID = instance.UID
 	storage, storageSecret := backupTestStorage()
 	secretWhenApplied := &corev1.Secret{}
 	var applied []*chiv1.ClickHouseInstallation
@@ -199,7 +200,7 @@ func TestBackupUserSwitchIsHeld(t *testing.T) {
 	delete(state.Data, targetKey)
 	state.ResourceVersion = ""
 
-	user := func(instance *corev1alpha1.Instance) (string, []string) {
+	user := func(instance *oecorev1.Instance) (string, []string) {
 		live := []client.Object{completedCHI(), backupAccepted(storage), storageSecret.DeepCopy(), generated.DeepCopy(), state.DeepCopy()}
 		for _, obj := range live {
 			obj.SetResourceVersion("")
@@ -218,7 +219,7 @@ func TestBackupUserSwitchIsHeld(t *testing.T) {
 	require.Len(t, pending, 1)
 
 	approved := instance.DeepCopy()
-	approved.Spec.Maintenance = &corev1alpha1.MaintenanceSpec{Approved: pending[0]}
+	approved.Spec.Maintenance = &oecorev1.MaintenanceSpec{Approved: pending[0]}
 	name, pending = user(approved)
 	assert.Equal(t, common.BackupUser, name)
 	assert.Empty(t, pending)
@@ -227,13 +228,13 @@ func TestBackupUserSwitchIsHeld(t *testing.T) {
 func TestFinishedRestoreStaysFinished(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	storage, storageSecret := backupTestStorage()
-	restore := &backupv1alpha1.Restore{ObjectMeta: metav1.ObjectMeta{Name: "r", Namespace: "ns"}}
+	restore := &backupv1.Restore{ObjectMeta: metav1.ObjectMeta{Name: "r", Namespace: "ns"}}
 	restore.Spec.InstanceRef.Name = instance.Name
-	restore.Spec.DataSource = backupv1alpha1.DataSource{
-		Type:   backupv1alpha1.DataSourceTypeBackup,
-		Backup: &backupv1alpha1.DataSourceBackup{BackupRef: commonv1alpha1.ObjectRef{Name: "deleted-since"}},
+	restore.Spec.DataSource = backupv1.DataSource{
+		Type:   backupv1.DataSourceTypeBackup,
+		Backup: &backupv1.DataSourceBackup{BackupRef: commonv1.ObjectRef{Name: "deleted-since"}},
 	}
-	restore.Status.State = backupv1alpha1.RestoreStateSucceeded
+	restore.Status.State = backupv1.RestoreStateSucceeded
 	restore.Status.OperatorRestoreRef = backupRef(chiv1.ClickHouseRestoreCRDResourceKind, "r")
 	operatorRestore := &chiv1.ClickHouseRestore{ObjectMeta: metav1.ObjectMeta{Name: "r", Namespace: "ns"}}
 	operatorRestore.Status.Phase = chiv1.OperationPhaseCompleted
@@ -246,7 +247,7 @@ func TestFinishedRestoreStaysFinished(t *testing.T) {
 			c := newTestContext(t, instance.DeepCopy(), append(live, credentials.DeepCopy(), backupAccepted(storage), storageSecret.DeepCopy(), restore.DeepCopy())...)
 			status, err := New().SyncRestore(c, restore.DeepCopy())
 			require.NoError(t, err)
-			assert.Equal(t, backupv1alpha1.RestoreStateSucceeded, status.State)
+			assert.Equal(t, backupv1.RestoreStateSucceeded, status.State)
 		})
 	}
 }
@@ -255,29 +256,29 @@ func TestActiveBackupRestoreSkipsFinishedRestores(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	source := backupTestBackup("source", instance.Name)
 	source.Status.Path = "backups/source"
-	newRestore := func(name string, age time.Duration) *backupv1alpha1.Restore {
-		restore := &backupv1alpha1.Restore{ObjectMeta: metav1.ObjectMeta{
+	newRestore := func(name string, age time.Duration) *backupv1.Restore {
+		restore := &backupv1.Restore{ObjectMeta: metav1.ObjectMeta{
 			Name: name, Namespace: instance.Namespace, CreationTimestamp: metav1.NewTime(time.Now().Add(-age)),
 		}}
 		restore.Spec.InstanceRef.Name = instance.Name
-		restore.Spec.DataSource = backupv1alpha1.DataSource{
-			Type:   backupv1alpha1.DataSourceTypeBackup,
-			Backup: &backupv1alpha1.DataSourceBackup{BackupRef: commonv1alpha1.ObjectRef{Name: source.Name}},
+		restore.Spec.DataSource = backupv1.DataSource{
+			Type:   backupv1.DataSourceTypeBackup,
+			Backup: &backupv1.DataSourceBackup{BackupRef: commonv1.ObjectRef{Name: source.Name}},
 		}
 		return restore
 	}
 	started := backupRef(chiv1.ClickHouseRestoreCRDResourceKind, "first")
 
 	for name, tc := range map[string]struct {
-		state  backupv1alpha1.RestoreState
-		ref    *commonv1alpha1.TypedObjectRef
+		state  backupv1.RestoreState
+		ref    *commonv1.TypedObjectRef
 		active string
 	}{
-		"succeeded":              {backupv1alpha1.RestoreStateSucceeded, started, "second"},
-		"failed before starting": {backupv1alpha1.RestoreStateFailed, nil, "second"},
-		"failed in the operator": {backupv1alpha1.RestoreStateFailed, started, "second"},
-		"error while running":    {backupv1alpha1.RestoreStateError, started, "first"},
-		"running":                {backupv1alpha1.RestoreStateRunning, started, "first"},
+		"succeeded":              {backupv1.RestoreStateSucceeded, started, "second"},
+		"failed before starting": {backupv1.RestoreStateFailed, nil, "second"},
+		"failed in the operator": {backupv1.RestoreStateFailed, started, "second"},
+		"error while running":    {backupv1.RestoreStateError, started, "first"},
+		"running":                {backupv1.RestoreStateRunning, started, "first"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			first := newRestore("first", time.Hour)
@@ -307,7 +308,7 @@ func TestBackupWaitsForTheSidecarsUser(t *testing.T) {
 		t.Helper()
 		status, err := New().SyncBackup(c, backup)
 		require.NoError(t, err)
-		assert.Equal(t, backupv1alpha1.BackupStatePending, status.State)
+		assert.Equal(t, backupv1.BackupStatePending, status.State)
 		return c.Get(&chiv1.ClickHouseBackup{}, backup.Name) == nil
 	}
 	appliedAt := func() string {
@@ -339,7 +340,7 @@ func TestSyncBackupUsesNativeClickHouseBackup(t *testing.T) {
 
 	status, err := New().SyncBackup(c, backup)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.BackupStatePending, status.State)
+	assert.Equal(t, backupv1.BackupStatePending, status.State)
 	assert.Equal(t, chiv1.ClickHouseBackupCRDResourceKind, status.OperatorBackupRef.Kind)
 
 	operatorBackup := &chiv1.ClickHouseBackup{}
@@ -353,17 +354,17 @@ func TestCrossInstanceRestoreIsRejected(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	source := backupTestBackup("source-backup", "source")
 	source.Status.Path = "team/backups/ns/source/source-uid/s3"
-	source.Status.State = backupv1alpha1.BackupStateSucceeded
-	restore := &backupv1alpha1.Restore{
+	source.Status.State = backupv1.BackupStateSucceeded
+	restore := &backupv1.Restore{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: "restore-source", Namespace: instance.Namespace, UID: types.UID("restore-uid"),
 		},
-		Spec: backupv1alpha1.RestoreSpec{
-			InstanceRef: commonv1alpha1.ObjectRef{Name: instance.Name},
-			DataSource: backupv1alpha1.DataSource{
-				Type: backupv1alpha1.DataSourceTypeBackup,
-				Backup: &backupv1alpha1.DataSourceBackup{
-					BackupRef: commonv1alpha1.ObjectRef{Name: source.Name},
+		Spec: backupv1.RestoreSpec{
+			InstanceRef: commonv1.ObjectRef{Name: instance.Name},
+			DataSource: backupv1.DataSource{
+				Type: backupv1.DataSourceTypeBackup,
+				Backup: &backupv1.DataSourceBackup{
+					BackupRef: commonv1.ObjectRef{Name: source.Name},
 				},
 			},
 		},
@@ -373,7 +374,7 @@ func TestCrossInstanceRestoreIsRejected(t *testing.T) {
 
 	status, err := New().SyncRestore(c, restore)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.RestoreStateFailed, status.State)
+	assert.Equal(t, backupv1.RestoreStateFailed, status.State)
 	assert.Contains(t, status.Message, "Cross-Instance")
 	assert.Error(t, c.Get(&chiv1.ClickHouseRestore{}, restore.Name))
 }
@@ -382,7 +383,7 @@ func TestCleanupBackupDeletesRemoteDataBeforeOperatorResource(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	backup := backupTestBackup("nightly", instance.Name)
 	backup.Status.Path = "team/backups/ns/db/instance-uid/s3"
-	backup.Spec.DeletionPolicy = backupv1alpha1.BackupDeletionPolicyDelete
+	backup.Spec.DeletionPolicy = backupv1.BackupDeletionPolicyDelete
 	operatorBackup := &chiv1.ClickHouseBackup{
 		ObjectMeta: metav1.ObjectMeta{Name: backup.Name, Namespace: backup.Namespace},
 	}
@@ -391,7 +392,7 @@ func TestCleanupBackupDeletesRemoteDataBeforeOperatorResource(t *testing.T) {
 		backupAccepted(storage), storageSecret)
 	p := New()
 	deleteCalls := 0
-	p.backupDataDeleter = func(*controller.Context, *backupv1alpha1.Backup) (bool, error) {
+	p.backupDataDeleter = func(*controller.Context, *backupv1.Backup) (bool, error) {
 		deleteCalls++
 		return deleteCalls > 1, nil
 	}
@@ -412,18 +413,19 @@ func TestCleanupBackupDeletesRemoteDataBeforeOperatorResource(t *testing.T) {
 	assert.True(t, done)
 }
 
-func backupTestInstance() (*corev1alpha1.Instance, *corev1.Secret) {
+func backupTestInstance() (*oecorev1.Instance, *corev1.Secret) {
 	instance := newTestInstance("db", "ns", "")
-	instance.Spec.Backup = &corev1alpha1.InstanceBackupSpec{
+	instance.Spec.Backup = &oecorev1.InstanceBackupSpec{
 		Enabled:  true,
-		ClassRef: commonv1alpha1.ObjectRef{Name: backupClassName},
-		Storages: []corev1alpha1.InstanceBackupStorage{{
-			StorageRef: commonv1alpha1.ObjectRef{Name: "s3"},
+		ClassRef: commonv1.ObjectRef{Name: backupClassName},
+		Storages: []oecorev1.InstanceBackupStorage{{
+			StorageRef: commonv1.ObjectRef{Name: "s3"},
 		}},
 	}
 	return instance, &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: credentialsSecretName(instance.Name), Namespace: instance.Namespace,
+			OwnerReferences: []metav1.OwnerReference{instanceController(instance.Name)},
 		},
 		Data: map[string][]byte{
 			common.CredentialsKeyUsername: []byte("admin"),
@@ -436,74 +438,84 @@ func backupTestInstance() (*corev1alpha1.Instance, *corev1.Secret) {
 // sidecars have used the backup user for a while.
 func backupTestSidecarSecrets(instance string) (generated, sidecar *corev1.Secret) {
 	return &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: backupOperatorCredentialsSecretName(instance), Namespace: "ns",
-				Annotations: map[string]string{backupUserAppliedAnnotation: "2026-01-01T00:00:00Z"},
-			},
-			Data: map[string][]byte{
-				chconfig.ClickHouseBackupSecretKeyAPIUsername:        []byte("generated-user"),
-				chconfig.ClickHouseBackupSecretKeyAPIPassword:        []byte("generated-password"),
-				chconfig.ClickHouseBackupSecretKeyClickHouseUsername: []byte(common.BackupUser),
-				chconfig.ClickHouseBackupSecretKeyClickHousePassword: []byte("backup-password"),
-			},
-		}, &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: backupSidecarConfigSecretName(instance), Namespace: "ns"},
-			Data: map[string][]byte{
-				backupConfigKey: []byte("clickhouse:\n  username: openeverest_backup\n  password: backup-password\n"),
-			},
-		}
+		ObjectMeta: metav1.ObjectMeta{
+			Name: backupOperatorCredentialsSecretName(instance), Namespace: "ns",
+			Annotations: map[string]string{backupUserAppliedAnnotation: "2026-01-01T00:00:00Z"},
+		},
+		Data: map[string][]byte{
+			chconfig.ClickHouseBackupSecretKeyAPIUsername:        []byte("generated-user"),
+			chconfig.ClickHouseBackupSecretKeyAPIPassword:        []byte("generated-password"),
+			chconfig.ClickHouseBackupSecretKeyClickHouseUsername: []byte(common.BackupUser),
+			chconfig.ClickHouseBackupSecretKeyClickHousePassword: []byte("backup-password"),
+		},
+	}, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: backupSidecarConfigSecretName(instance), Namespace: "ns"},
+		Data: map[string][]byte{
+			backupConfigKey: []byte("clickhouse:\n  username: openeverest_backup\n  password: backup-password\n"),
+		},
+	}
 }
 
-func backupTestStorage() (*backupv1alpha1.BackupStorage, *corev1.Secret) {
-	return &backupv1alpha1.BackupStorage{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "s3", Namespace: "ns", UID: types.UID("storage-uid"), Generation: 1,
+func backupTestStorage() (*backupv1.BackupStorage, *corev1.Secret) {
+	return &backupv1.BackupStorage{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "s3", Namespace: "ns", UID: types.UID("storage-uid"), Generation: 1,
+		},
+		Spec: backupv1.BackupStorageSpec{
+			BackupStorageClassRef: commonv1.ObjectRef{Name: "s3"},
+			Location: backupv1.BackupStorageLocation{
+				ObjectStore: &backupv1.ObjectStoreLocation{Bucket: "backups", Prefix: "team"},
 			},
-			Spec: backupv1alpha1.BackupStorageSpec{
-				BackupStorageClassRef: commonv1alpha1.ObjectRef{Name: "s3"},
-				Location: backupv1alpha1.BackupStorageLocation{
-					ObjectStore: &backupv1alpha1.ObjectStoreLocation{Bucket: "backups", Prefix: "team"},
-				},
-				Parameters: &runtime.RawExtension{Raw: []byte(
-					`{"region":"us-east-1","endpointURL":"http://minio:9000","forcePathStyle":true,"implementation":"minio"}`,
-				)},
-				Authentication: commonv1alpha1.Authentication{
-					Mode:                 "AccessKey",
-					CredentialsSecretRef: &commonv1alpha1.SecretRef{Name: "s3-credentials"},
-				},
+			Parameters: &runtime.RawExtension{Raw: []byte(
+				`{"region":"us-east-1","endpointURL":"http://minio:9000","forcePathStyle":true,"implementation":"minio"}`,
+			)},
+			Authentication: commonv1.Authentication{
+				Mode:                 "AccessKey",
+				CredentialsSecretRef: &commonv1.SecretRef{Name: "s3-credentials"},
 			},
-		}, &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "s3-credentials", Namespace: "ns"},
-			Data: map[string][]byte{
-				"AWS_ACCESS_KEY_ID":     []byte("access"),
-				"AWS_SECRET_ACCESS_KEY": []byte("secret"),
-			},
-		}
+		},
+	}, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "s3-credentials", Namespace: "ns"},
+		Data: map[string][]byte{
+			"AWS_ACCESS_KEY_ID":     []byte("access"),
+			"AWS_SECRET_ACCESS_KEY": []byte("secret"),
+		},
+	}
 }
 
-func backupAccepted(storage *backupv1alpha1.BackupStorage) *backupv1alpha1.BackupStorage {
+func backupAccepted(storage *backupv1.BackupStorage) *backupv1.BackupStorage {
 	out := storage.DeepCopy()
 	out.Status.Conditions = []metav1.Condition{{
-		Type: backupv1alpha1.BackupStorageConditionAccepted, Status: metav1.ConditionTrue,
+		Type: backupv1.BackupStorageConditionAccepted, Status: metav1.ConditionTrue,
 		ObservedGeneration: out.Generation,
 	}}
 	return out
 }
 
-func backupTestBackup(name, instance string) *backupv1alpha1.Backup {
-	return &backupv1alpha1.Backup{
+func backupTestBackup(name, instance string) *backupv1.Backup {
+	return &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: name, Namespace: "ns", UID: types.UID("backup-uid-" + name),
 		},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type: backupv1alpha1.BackupOriginTypeInstance,
-				InstanceRef: &commonv1alpha1.ObjectRef{
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type: backupv1.BackupOriginTypeInstance,
+				InstanceRef: &commonv1.ObjectRef{
 					Name: instance,
 				},
 			},
-			ClassRef:   commonv1alpha1.ObjectRef{Name: backupClassName},
-			StorageRef: commonv1alpha1.ObjectRef{Name: "s3"},
+			ClassRef:   commonv1.ObjectRef{Name: backupClassName},
+			StorageRef: commonv1.ObjectRef{Name: "s3"},
 		},
 	}
+}
+
+func TestBackupSizeIsAQuantity(t *testing.T) {
+	assert.Nil(t, backupSize(nil))
+	assert.Nil(t, backupSize([]chiv1.StoredBackup{{Size: 0}}))
+
+	size := backupSize([]chiv1.StoredBackup{{Size: 1024}, {Size: 512}})
+	require.NotNil(t, size)
+	assert.Equal(t, int64(1536), size.Value())
+	assert.Equal(t, "1536", size.String())
 }

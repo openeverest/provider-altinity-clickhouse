@@ -45,47 +45,47 @@ import (
 	"sigs.k8s.io/structured-merge-diff/v6/typed"
 	"sigs.k8s.io/yaml"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/contract"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	"github.com/openeverest/openeverest/api/v2/contract"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/definition"
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
 
-func newTestContext(t *testing.T, instance *corev1alpha1.Instance, objs ...client.Object) *controller.Context {
+func newTestContext(t *testing.T, instance *oecorev1.Instance, objs ...client.Object) *controller.Context {
 	t.Helper()
 	return newInterceptedTestContext(t, interceptor.Funcs{}, instance, objs...)
 }
 
-func newInterceptedTestContext(t *testing.T, funcs interceptor.Funcs, instance *corev1alpha1.Instance, objs ...client.Object) *controller.Context {
+func newInterceptedTestContext(t *testing.T, funcs interceptor.Funcs, instance *oecorev1.Instance, objs ...client.Object) *controller.Context {
 	t.Helper()
 	scheme := runtime.NewScheme()
-	require.NoError(t, corev1alpha1.AddToScheme(scheme))
+	require.NoError(t, oecorev1.AddToScheme(scheme))
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, appsv1.AddToScheme(scheme))
 	require.NoError(t, networkingv1.AddToScheme(scheme))
 	require.NoError(t, storagev1.AddToScheme(scheme))
 	require.NoError(t, chiv1.AddToScheme(scheme))
 	require.NoError(t, chkv1.AddToScheme(scheme))
-	require.NoError(t, backupv1alpha1.AddToScheme(scheme))
+	require.NoError(t, backupv1.AddToScheme(scheme))
 	require.NoError(t, cmapi.AddToScheme(scheme))
 
 	all := append([]client.Object{instance, testProvider(t)}, objs...)
 	fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(all...).
-		WithIndex(&backupv1alpha1.Backup{}, controller.IndexBackupInstanceName, func(obj client.Object) []string {
-			backup := obj.(*backupv1alpha1.Backup)
+		WithIndex(&backupv1.Backup{}, controller.IndexBackupInstanceName, func(obj client.Object) []string {
+			backup := obj.(*backupv1.Backup)
 			if backup.Spec.Origin.InstanceRef == nil {
 				return nil
 			}
 			return []string{backup.Spec.Origin.InstanceRef.Name}
 		}).
-		WithIndex(&backupv1alpha1.Restore{}, controller.IndexRestoreInstanceName, func(obj client.Object) []string {
-			restore := obj.(*backupv1alpha1.Restore)
+		WithIndex(&backupv1.Restore{}, controller.IndexRestoreInstanceName, func(obj client.Object) []string {
+			restore := obj.(*backupv1.Restore)
 			return []string{restore.Spec.InstanceRef.Name}
 		}).
-		WithStatusSubresource(&corev1alpha1.Instance{}).WithInterceptorFuncs(funcs).
+		WithStatusSubresource(&oecorev1.Instance{}).WithInterceptorFuncs(funcs).
 		WithTypeConverters(networkPolicyTypeConverter{
 			schema:  applyconfigurations.NewTypeConverter(clientgoscheme.Scheme),
 			deduced: managedfields.NewDeducedTypeConverter(),
@@ -120,15 +120,15 @@ func (n networkPolicyTypeConverter) TypedToObject(v *typed.TypedValue) (runtime.
 
 // testProvider returns the Provider CR the chart registers, built from the
 // generated spec so tests resolve the real version catalog and bundles.
-func testProvider(t *testing.T) *corev1alpha1.Provider {
+func testProvider(t *testing.T) *oecorev1.Provider {
 	t.Helper()
 	data, err := os.ReadFile("../../charts/provider-altinity-clickhouse/generated/provider-spec.yaml")
 	require.NoError(t, err)
 	var doc struct {
-		Spec corev1alpha1.ProviderSpec `json:"spec"`
+		Spec oecorev1.ProviderSpec `json:"spec"`
 	}
 	require.NoError(t, yaml.Unmarshal(data, &doc))
-	return &corev1alpha1.Provider{ObjectMeta: metav1.ObjectMeta{Name: common.ProviderName}, Spec: doc.Spec}
+	return &oecorev1.Provider{ObjectMeta: metav1.ObjectMeta{Name: common.ProviderName}, Spec: doc.Spec}
 }
 
 // captureCHIApply records applied CHIs instead of forwarding them: the fake
@@ -150,15 +150,15 @@ func captureCHIApply(t *testing.T, applied *[]*chiv1.ClickHouseInstallation) int
 	}
 }
 
-func newTestInstance(name, namespace, engineParams string) *corev1alpha1.Instance {
-	engine := corev1alpha1.ComponentSpec{Image: "clickhouse/clickhouse-server:25.3"}
+func newTestInstance(name, namespace, engineParams string) *oecorev1.Instance {
+	engine := oecorev1.ComponentSpec{Image: "clickhouse/clickhouse-server:25.3"}
 	if engineParams != "" {
 		engine.Parameters = &runtime.RawExtension{Raw: []byte(engineParams)}
 	}
-	return &corev1alpha1.Instance{
+	return &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
-		Spec: corev1alpha1.InstanceSpec{
-			Components: map[string]corev1alpha1.ComponentSpec{
+		Spec: oecorev1.InstanceSpec{
+			Components: map[string]oecorev1.ComponentSpec{
 				common.ComponentEngine: engine,
 			},
 		},
@@ -190,7 +190,7 @@ func TestSyncReappliesExistingCHI(t *testing.T) {
 	engine.Image = "clickhouse/clickhouse-server:25.8"
 	instance.Spec.Components[common.ComponentEngine] = engine
 
-	existing := &chiv1.ClickHouseInstallation{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
+	existing := &chiv1.ClickHouseInstallation{ObjectMeta: controlledMeta("db")}
 	existing.EnsureStatus().Status = chiv1.StatusCompleted
 
 	var applied []*chiv1.ClickHouseInstallation
@@ -204,7 +204,7 @@ func TestSyncReappliesExistingCHI(t *testing.T) {
 }
 
 func TestSyncLabelsEnginePods(t *testing.T) {
-	existing := &chiv1.ClickHouseInstallation{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns"}}
+	existing := &chiv1.ClickHouseInstallation{ObjectMeta: controlledMeta("db")}
 	existing.EnsureStatus().Status = chiv1.StatusCompleted
 
 	var applied []*chiv1.ClickHouseInstallation
@@ -378,9 +378,9 @@ func replicasLayout(n int) clusterLayout {
 	return clusterLayout{shards: 1, replicas: n, keeper: n > 1}
 }
 
-func newReplicatedTestInstance(params string) *corev1alpha1.Instance {
+func newReplicatedTestInstance(params string) *oecorev1.Instance {
 	instance := newTestInstance("db", "ns", params)
-	instance.Spec.Topology = &corev1alpha1.TopologySpec{Type: common.TopologyReplicated}
+	instance.Spec.Topology = &oecorev1.TopologySpec{Type: common.TopologyReplicated}
 	return instance
 }
 
@@ -406,7 +406,7 @@ func pvcExists(t *testing.T, c *controller.Context, name string) bool {
 func TestCleanupDeletesKeeperOnlyAfterClickHouseIsGone(t *testing.T) {
 	// The operator's finalizer keeps the CHI around while it tears the pods down.
 	chi := &chiv1.ClickHouseInstallation{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "ns", Finalizers: []string{"test/hold"}}}
-	chk := &chkv1.ClickHouseKeeperInstallation{ObjectMeta: metav1.ObjectMeta{Name: "db-keeper", Namespace: "ns"}}
+	chk := &chkv1.ClickHouseKeeperInstallation{ObjectMeta: controlledMeta("db-keeper")}
 	c := newTestContext(t, newReplicatedTestInstance(""), chi, chk)
 
 	err := New().Cleanup(c)

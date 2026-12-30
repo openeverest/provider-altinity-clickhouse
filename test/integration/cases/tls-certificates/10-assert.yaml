@@ -13,7 +13,7 @@ spec:
   (contains(dnsNames, 'clickhouse-itest-ch-issuer.default.svc.cluster.local')): true
   (contains(dnsNames, 'itest-ch-issuer.company.com')): true
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: itest-ch-issuer
@@ -77,7 +77,7 @@ spec:
 status:
   status: Completed
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: itest-ch-own

@@ -20,8 +20,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -33,7 +33,7 @@ import (
 // When the policy carries no affinity, a preferred pod anti-affinity spreads
 // the pods across nodes and zones; an explicit affinity, including an empty
 // one, replaces that default.
-func applySchedulingPolicy(spec *corev1.PodSpec, policy *commonv1alpha1.SchedulingPolicy, podLabels map[string]string) {
+func applySchedulingPolicy(spec *corev1.PodSpec, policy *commonv1.SchedulingPolicy, podLabels map[string]string) {
 	spec.TopologySpreadConstraints = controller.TopologySpreadConstraints(policy, podLabels)
 	spec.Affinity = defaultAffinity(podLabels)
 	if policy == nil {
@@ -55,7 +55,7 @@ func applySchedulingPolicy(spec *corev1.PodSpec, policy *commonv1alpha1.Scheduli
 // It covers the default anti-affinity and the spread constraints without a
 // selector of their own. Other layouts render as before, so upgrading the
 // provider does not restart them.
-func spreadWithinShards(spec *corev1.PodSpec, policy *commonv1alpha1.SchedulingPolicy, l clusterLayout) {
+func spreadWithinShards(spec *corev1.PodSpec, policy *commonv1.SchedulingPolicy, l clusterLayout) {
 	if l.shards < 2 || l.replicas < 2 {
 		return
 	}
@@ -81,7 +81,7 @@ func spreadWithinShards(spec *corev1.PodSpec, policy *commonv1alpha1.SchedulingP
 // node selector, tolerations and node affinity unless it overrides them.
 func applyKeeperSchedulingPolicy(
 	spec *corev1.PodSpec,
-	enginePolicy, keeperPolicy *commonv1alpha1.SchedulingPolicy,
+	enginePolicy, keeperPolicy *commonv1.SchedulingPolicy,
 	podLabels map[string]string,
 ) {
 	spec.Affinity = defaultAffinity(podLabels)

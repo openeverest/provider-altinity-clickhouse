@@ -30,8 +30,8 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller/validationtest"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller/validationtest"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -44,7 +44,7 @@ const (
 
 // deployedCHI renders the CHI the provider would have applied for instance,
 // standing in for the live object the reference rules compare against.
-func deployedCHI(t *testing.T, instance *corev1alpha1.Instance, replicas int) *chiv1.ClickHouseInstallation {
+func deployedCHI(t *testing.T, instance *oecorev1.Instance, replicas int) *chiv1.ClickHouseInstallation {
 	t.Helper()
 	chi, err := buildCHI(newTestContext(t, instance.DeepCopy()), replicasLayout(replicas))
 	require.NoError(t, err)
@@ -52,7 +52,7 @@ func deployedCHI(t *testing.T, instance *corev1alpha1.Instance, replicas int) *c
 }
 
 // withEngine returns a copy of instance with mutate applied to its engine.
-func withEngine(instance *corev1alpha1.Instance, mutate func(*corev1alpha1.ComponentSpec)) *corev1alpha1.Instance {
+func withEngine(instance *oecorev1.Instance, mutate func(*oecorev1.ComponentSpec)) *oecorev1.Instance {
 	out := instance.DeepCopy()
 	engine := out.Spec.Components[common.ComponentEngine]
 	mutate(&engine)
@@ -60,19 +60,19 @@ func withEngine(instance *corev1alpha1.Instance, mutate func(*corev1alpha1.Compo
 	return out
 }
 
-func storage(size string, storageClass *string) func(*corev1alpha1.ComponentSpec) {
-	return func(e *corev1alpha1.ComponentSpec) {
-		e.Storage = &corev1alpha1.Storage{Size: resource.MustParse(size), StorageClass: storageClass}
+func storage(size string, storageClass *string) func(*oecorev1.ComponentSpec) {
+	return func(e *oecorev1.ComponentSpec) {
+		e.Storage = &oecorev1.Storage{Size: resource.MustParse(size), StorageClass: storageClass}
 	}
 }
 
-func image(img string) func(*corev1alpha1.ComponentSpec) {
-	return func(e *corev1alpha1.ComponentSpec) { e.Image = img }
+func image(img string) func(*oecorev1.ComponentSpec) {
+	return func(e *oecorev1.ComponentSpec) { e.Image = img }
 }
 
 // component applies mutate to the named component of the Instance.
-func component(name string, mutate func(*corev1alpha1.ComponentSpec)) func(*corev1alpha1.Instance) {
-	return func(in *corev1alpha1.Instance) {
+func component(name string, mutate func(*oecorev1.ComponentSpec)) func(*oecorev1.Instance) {
+	return func(in *oecorev1.Instance) {
 		c := in.Spec.Components[name]
 		mutate(&c)
 		in.Spec.Components[name] = c
@@ -80,39 +80,39 @@ func component(name string, mutate func(*corev1alpha1.ComponentSpec)) func(*core
 }
 
 // parameters sets the instance parameters (spec.parameters) to raw.
-func parameters(raw string) func(*corev1alpha1.Instance) {
-	return func(in *corev1alpha1.Instance) { withParameters(in, raw) }
+func parameters(raw string) func(*oecorev1.Instance) {
+	return func(in *oecorev1.Instance) { withParameters(in, raw) }
 }
 
 // engineParameters sets the engine's parameters to raw.
-func engineParameters(raw string) func(*corev1alpha1.Instance) {
-	return component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
+func engineParameters(raw string) func(*oecorev1.Instance) {
+	return component(common.ComponentEngine, func(c *oecorev1.ComponentSpec) {
 		c.Parameters = &runtime.RawExtension{Raw: []byte(raw)}
 	})
 }
 
-func replicas(n int32) func(*corev1alpha1.ComponentSpec) {
-	return func(c *corev1alpha1.ComponentSpec) { c.Replicas = &n }
+func replicas(n int32) func(*oecorev1.ComponentSpec) {
+	return func(c *oecorev1.ComponentSpec) { c.Replicas = &n }
 }
 
 // shards sets the replicated topology's numShards.
-func shards(n int) func(*corev1alpha1.Instance) {
-	return func(in *corev1alpha1.Instance) {
+func shards(n int) func(*oecorev1.Instance) {
+	return func(in *oecorev1.Instance) {
 		in.Spec.Topology.Parameters = &runtime.RawExtension{Raw: []byte(fmt.Sprintf(`{"numShards":%d}`, n))}
 	}
 }
 
 // both applies the mutations in order.
-func both(mutations ...func(*corev1alpha1.Instance)) func(*corev1alpha1.Instance) {
-	return func(in *corev1alpha1.Instance) {
+func both(mutations ...func(*oecorev1.Instance)) func(*oecorev1.Instance) {
+	return func(in *oecorev1.Instance) {
 		for _, m := range mutations {
 			m(in)
 		}
 	}
 }
 
-func addKeeper(in *corev1alpha1.Instance) {
-	in.Spec.Components[common.ComponentKeeper] = corev1alpha1.ComponentSpec{}
+func addKeeper(in *oecorev1.Instance) {
+	in.Spec.Components[common.ComponentKeeper] = oecorev1.ComponentSpec{}
 }
 
 // TestValidate runs the checks the runtime runs before every Sync: the
@@ -124,7 +124,7 @@ func TestValidate(t *testing.T) {
 	tests := []struct {
 		name    string
 		fixture string
-		mutate  func(*corev1alpha1.Instance)
+		mutate  func(*oecorev1.Instance)
 		want    []string
 	}{
 		{name: "valid standalone", fixture: standaloneFixture},
@@ -132,12 +132,12 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "no topology type",
 			fixture: standaloneFixture,
-			mutate:  func(in *corev1alpha1.Instance) { in.Spec.Topology = nil },
+			mutate:  func(in *oecorev1.Instance) { in.Spec.Topology = nil },
 		},
 		{
 			name:    "missing engine without a topology type",
 			fixture: standaloneFixture,
-			mutate: func(in *corev1alpha1.Instance) {
+			mutate: func(in *oecorev1.Instance) {
 				in.Spec.Topology = nil
 				delete(in.Spec.Components, common.ComponentEngine)
 			},
@@ -146,13 +146,13 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "unknown version",
 			fixture: standaloneFixture,
-			mutate:  func(in *corev1alpha1.Instance) { in.Spec.Version = "23.8" },
+			mutate:  func(in *oecorev1.Instance) { in.Spec.Version = "23.8" },
 			want:    []string{"spec.version"},
 		},
 		{
 			name:    "engine limits below the minimums",
 			fixture: standaloneFixture,
-			mutate: component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
+			mutate: component(common.ComponentEngine, func(c *oecorev1.ComponentSpec) {
 				c.Resources.Limits = list("500m", "512Mi")
 			}),
 			want: []string{
@@ -163,7 +163,7 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "engine request above its limit",
 			fixture: standaloneFixture,
-			mutate: component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
+			mutate: component(common.ComponentEngine, func(c *oecorev1.ComponentSpec) {
 				c.Resources.Requests = list("", "8Gi")
 			}),
 			want: []string{"spec.components[engine].resources.requests[memory]"},
@@ -210,7 +210,7 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "three replicas without a topology type",
 			fixture: standaloneFixture,
-			mutate: func(in *corev1alpha1.Instance) {
+			mutate: func(in *oecorev1.Instance) {
 				in.Spec.Topology = nil
 				component(common.ComponentEngine, replicas(3))(in)
 			},
@@ -320,15 +320,15 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "unsupported service type",
 			fixture: standaloneFixture,
-			mutate: component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
-				c.Service = &corev1alpha1.Service{ServiceType: corev1.ServiceTypeExternalName}
+			mutate: component(common.ComponentEngine, func(c *oecorev1.ComponentSpec) {
+				c.Service = &oecorev1.Service{Type: corev1.ServiceTypeExternalName}
 			}),
-			want: []string{"spec.components[engine].service.serviceType"},
+			want: []string{"spec.components[engine].service.type"},
 		},
 		{
 			name:    "keeper without a topology type",
 			fixture: standaloneFixture,
-			mutate: func(in *corev1alpha1.Instance) {
+			mutate: func(in *oecorev1.Instance) {
 				in.Spec.Topology = nil
 				addKeeper(in)
 			},
@@ -343,7 +343,7 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "replicated topology without keeper",
 			fixture: replicatedFixture,
-			mutate:  func(in *corev1alpha1.Instance) { delete(in.Spec.Components, common.ComponentKeeper) },
+			mutate:  func(in *oecorev1.Instance) { delete(in.Spec.Components, common.ComponentKeeper) },
 			want:    []string{"spec.components[keeper]"},
 		},
 		{
@@ -360,7 +360,7 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "Keeper request above its limit",
 			fixture: replicatedFixture,
-			mutate: component(common.ComponentKeeper, func(c *corev1alpha1.ComponentSpec) {
+			mutate: component(common.ComponentKeeper, func(c *oecorev1.ComponentSpec) {
 				c.Resources.Requests = list("1", "")
 			}),
 			want: []string{"spec.components[keeper].resources.requests[cpu]"},
@@ -412,23 +412,23 @@ func TestValidateConfiguration(t *testing.T) {
 }
 
 // beforeFirstSync is the status of an Instance the provider has not run for yet.
-func beforeFirstSync(s *corev1alpha1.InstanceStatus) {
-	s.Phase = corev1alpha1.InstancePhasePending
+func beforeFirstSync(s *oecorev1.InstanceStatus) {
+	s.Phase = oecorev1.InstancePhasePending
 }
 
 // beingCreated is the status of an Instance whose cluster the provider is
 // creating: it has run, and the cluster has not been available yet.
-func beingCreated(s *corev1alpha1.InstanceStatus) {
+func beingCreated(s *oecorev1.InstanceStatus) {
 	beforeFirstSync(s)
 	meta.SetStatusCondition(&s.Conditions, metav1.Condition{
-		Type: corev1alpha1.ConditionSynced, Status: metav1.ConditionTrue, Reason: corev1alpha1.ReasonSynced,
+		Type: oecorev1.ConditionSynced, Status: metav1.ConditionTrue, Reason: oecorev1.ReasonSynced,
 	})
 }
 
 // wasAvailable is the status of an Instance whose cluster has been available.
-func wasAvailable(s *corev1alpha1.InstanceStatus) {
+func wasAvailable(s *oecorev1.InstanceStatus) {
 	beingCreated(s)
-	s.Phase = corev1alpha1.InstancePhaseProvisioned
+	s.Phase = oecorev1.InstancePhaseProvisioned
 }
 
 // TestValidateTransitions runs the pipeline as admission does on an update,
@@ -436,17 +436,17 @@ func wasAvailable(s *corev1alpha1.InstanceStatus) {
 func TestValidateTransitions(t *testing.T) {
 	t.Parallel()
 	v := validationtest.New(t, New(), providerSpecPath)
-	version := func(name string) func(*corev1alpha1.Instance) {
-		return func(in *corev1alpha1.Instance) { in.Spec.Version = name }
+	version := func(name string) func(*oecorev1.Instance) {
+		return func(in *oecorev1.Instance) { in.Spec.Version = name }
 	}
 
 	tests := []struct {
 		name    string
 		fixture string
 		// stored sets the status of the stored Instance, wasAvailable when nil.
-		stored func(*corev1alpha1.InstanceStatus)
-		before func(*corev1alpha1.Instance)
-		after  func(*corev1alpha1.Instance)
+		stored func(*oecorev1.InstanceStatus)
+		before func(*oecorev1.Instance)
+		after  func(*oecorev1.Instance)
 		want   []string
 	}{
 		{name: "standalone unchanged", fixture: standaloneFixture},
@@ -539,7 +539,7 @@ func TestValidateTransitions(t *testing.T) {
 		{
 			name:    "engine storage class changes on a status of an earlier runtime",
 			fixture: standaloneFixture,
-			stored:  func(s *corev1alpha1.InstanceStatus) { s.Phase = "Ready" },
+			stored:  func(s *oecorev1.InstanceStatus) { s.Phase = "Ready" },
 			before:  component(common.ComponentEngine, storage("25Gi", new("fast"))),
 			after:   component(common.ComponentEngine, storage("25Gi", new("slow"))),
 			want:    []string{"spec.components[engine].storage.storageClass"},
@@ -565,7 +565,7 @@ func TestValidateTransitions(t *testing.T) {
 		{
 			name:    "replicated to standalone",
 			fixture: replicatedFixture,
-			after: func(in *corev1alpha1.Instance) {
+			after: func(in *oecorev1.Instance) {
 				in.Spec.Topology.Type = common.TopologyStandalone
 				delete(in.Spec.Components, common.ComponentKeeper)
 				component(common.ComponentEngine, replicas(1))(in)
@@ -576,7 +576,7 @@ func TestValidateTransitions(t *testing.T) {
 			name:    "replicated to standalone while the cluster is created",
 			fixture: replicatedFixture,
 			stored:  beingCreated,
-			after: func(in *corev1alpha1.Instance) {
+			after: func(in *oecorev1.Instance) {
 				in.Spec.Topology.Type = common.TopologyStandalone
 				delete(in.Spec.Components, common.ComponentKeeper)
 				component(common.ComponentEngine, replicas(1))(in)
@@ -586,7 +586,7 @@ func TestValidateTransitions(t *testing.T) {
 		{
 			name:    "standalone to replicated",
 			fixture: standaloneFixture,
-			after: func(in *corev1alpha1.Instance) {
+			after: func(in *oecorev1.Instance) {
 				in.Spec.Topology.Type = common.TopologyReplicated
 				addKeeper(in)
 				component(common.ComponentEngine, replicas(2))(in)
@@ -595,7 +595,7 @@ func TestValidateTransitions(t *testing.T) {
 		{
 			name:    "standalone to sharded: the data stays on the first shard",
 			fixture: standaloneFixture,
-			after: func(in *corev1alpha1.Instance) {
+			after: func(in *oecorev1.Instance) {
 				in.Spec.Topology.Type = common.TopologyReplicated
 				addKeeper(in)
 				shards(3)(in)
@@ -623,7 +623,7 @@ func TestValidateTransitions(t *testing.T) {
 			name:    "shards parameter dropped from a sharded cluster",
 			fixture: replicatedFixture,
 			before:  shards(2),
-			after:   func(in *corev1alpha1.Instance) { in.Spec.Topology.Parameters = nil },
+			after:   func(in *oecorev1.Instance) { in.Spec.Topology.Parameters = nil },
 			want:    []string{"spec.topology.parameters.numShards"},
 		},
 		{
@@ -768,7 +768,7 @@ func TestValidateReferences(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		instance *corev1alpha1.Instance
+		instance *oecorev1.Instance
 		objects  []client.Object
 		want     []string
 	}{

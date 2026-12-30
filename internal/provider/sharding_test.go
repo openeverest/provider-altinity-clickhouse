@@ -23,13 +23,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
 
 // shardedInstance is a replicated Instance with n shards of r replicas.
-func shardedInstance(n int, r int32) *corev1alpha1.Instance {
+func shardedInstance(n int, r int32) *oecorev1.Instance {
 	instance := newReplicatedTestInstance("")
 	shards(n)(instance)
 	return withEngine(instance, replicas(r))
@@ -38,7 +38,7 @@ func shardedInstance(n int, r int32) *corev1alpha1.Instance {
 func TestLayoutOf(t *testing.T) {
 	tests := []struct {
 		name     string
-		instance *corev1alpha1.Instance
+		instance *oecorev1.Instance
 		want     clusterLayout
 	}{
 		{name: "standalone", instance: newTestInstance("db", "ns", ""), want: clusterLayout{shards: 1, replicas: 1}},
@@ -117,7 +117,7 @@ func TestValidateReferencesRejectsRemovingShards(t *testing.T) {
 	assert.Empty(t, errs, "adding shards")
 }
 
-func deployedCHIWithLayout(t *testing.T, instance *corev1alpha1.Instance) client.Object {
+func deployedCHIWithLayout(t *testing.T, instance *oecorev1.Instance) client.Object {
 	t.Helper()
 	c := newTestContext(t, instance.DeepCopy())
 	chi, err := buildCHI(c, layout(c))

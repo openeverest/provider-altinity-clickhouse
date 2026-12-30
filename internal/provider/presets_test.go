@@ -24,8 +24,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller/validationtest"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller/validationtest"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -34,7 +34,7 @@ const chartValuesPath = "../../charts/provider-altinity-clickhouse/values.yaml"
 
 // chartPresets returns the ClusterInstancePresets the chart installs by
 // default, keyed by name, as Instances built from their spec.
-func chartPresets(t *testing.T) map[string]*corev1alpha1.Instance {
+func chartPresets(t *testing.T) map[string]*oecorev1.Instance {
 	t.Helper()
 	data, err := os.ReadFile(chartValuesPath)
 	require.NoError(t, err)
@@ -53,13 +53,13 @@ func chartPresets(t *testing.T) map[string]*corev1alpha1.Instance {
 	require.Equal(t, common.ProviderName, values.Provider.Name)
 	require.NotEmpty(t, values.Provider.ShortName)
 
-	presets := map[string]*corev1alpha1.Instance{}
+	presets := map[string]*oecorev1.Instance{}
 	for _, p := range values.Presets {
 		require.NotEmpty(t, p.Name)
 		if !p.Enabled {
 			continue
 		}
-		var spec corev1alpha1.ClusterInstancePresetSpec
+		var spec oecorev1.ClusterInstancePresetSpec
 		// Strict, like the API server: a field the Instance does not have
 		// would be pruned from the preset without notice.
 		require.NoError(t, yaml.UnmarshalStrict(p.Spec, &spec), "preset %s", p.Name)
@@ -67,7 +67,7 @@ func chartPresets(t *testing.T) map[string]*corev1alpha1.Instance {
 		spec.ProviderRef.Name = values.Provider.Name
 
 		name := values.Provider.ShortName + "-" + p.Name
-		presets[name] = &corev1alpha1.Instance{
+		presets[name] = &oecorev1.Instance{
 			ObjectMeta: metav1.ObjectMeta{Name: "from-" + name, Namespace: "default"},
 			Spec:       spec.InstanceSpec,
 		}

@@ -40,8 +40,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/definition"
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
@@ -54,7 +54,7 @@ const (
 )
 
 // withParameters sets the instance parameters (spec.parameters) of instance.
-func withParameters(instance *corev1alpha1.Instance, raw string) *corev1alpha1.Instance {
+func withParameters(instance *oecorev1.Instance, raw string) *oecorev1.Instance {
 	if raw != "" {
 		instance.Spec.Parameters = &runtime.RawExtension{Raw: []byte(raw)}
 	}
@@ -62,7 +62,7 @@ func withParameters(instance *corev1alpha1.Instance, raw string) *corev1alpha1.I
 }
 
 // newTLSTestInstance is the test Instance "db" with the instance parameters.
-func newTLSTestInstance(parameters string) *corev1alpha1.Instance {
+func newTLSTestInstance(parameters string) *oecorev1.Instance {
 	return withParameters(newTestInstance("db", "ns", ""), parameters)
 }
 
@@ -89,10 +89,10 @@ func servicePorts(tmpl chiv1.ServiceTemplate) []int32 {
 }
 
 func TestConfigureExposePorts(t *testing.T) {
-	lb := &corev1alpha1.Service{ServiceType: corev1.ServiceTypeLoadBalancer}
+	lb := &oecorev1.Service{Type: corev1.ServiceTypeLoadBalancer}
 	tests := []struct {
 		name     string
-		service  *corev1alpha1.Service
+		service  *oecorev1.Service
 		mode     definition.TLSMode
 		want     []int32
 		headless bool
@@ -120,7 +120,7 @@ func TestConfigureExposePorts(t *testing.T) {
 				// As the operator's default: clusterIP cannot change in place.
 				assert.Equal(t, corev1.ClusterIPNone, tmpl.Spec.ClusterIP)
 			} else {
-				assert.Equal(t, tt.service.ServiceType, tmpl.Spec.Type)
+				assert.Equal(t, tt.service.Type, tmpl.Spec.Type)
 			}
 		})
 	}
@@ -176,7 +176,7 @@ func serverCertificate(t *testing.T, c *controller.Context) *cmapi.Certificate {
 
 func TestServerCertificateCoversReplicasAndLoadBalancer(t *testing.T) {
 	instance := newTLSTestInstance(tlsRequiredParams)
-	instance.Spec.Topology = &corev1alpha1.TopologySpec{Type: common.TopologyReplicated}
+	instance.Spec.Topology = &oecorev1.TopologySpec{Type: common.TopologyReplicated}
 	replicas := int32(3)
 	engine := instance.Spec.Components[common.ComponentEngine]
 	engine.Replicas = &replicas

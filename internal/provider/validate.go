@@ -32,8 +32,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/definition/components"
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
@@ -110,7 +110,7 @@ func (p *Provider) ValidateReferences(c *controller.Context) (field.ErrorList, e
 
 // validateEngine checks the engine's resources, replicas, parameters and
 // service.
-func validateEngine(instance *corev1alpha1.Instance, engine corev1alpha1.ComponentSpec) field.ErrorList {
+func validateEngine(instance *oecorev1.Instance, engine oecorev1.ComponentSpec) field.ErrorList {
 	var errs field.ErrorList
 	if engine.Resources != nil {
 		for _, limit := range minEngineLimits {
@@ -151,8 +151,8 @@ func validateEngine(instance *corev1alpha1.Instance, engine corev1alpha1.Compone
 		errs = append(errs, field.Invalid(paramsPath.Child("configuration"), field.OmitValueType{}, err.Error()))
 	}
 
-	if engine.Service != nil && engine.Service.ServiceType != "" && !slices.Contains(serviceTypes, engine.Service.ServiceType) {
-		errs = append(errs, field.NotSupported(enginePath.Child("service", "serviceType"), engine.Service.ServiceType, serviceTypes))
+	if engine.Service != nil && engine.Service.Type != "" && !slices.Contains(serviceTypes, engine.Service.Type) {
+		errs = append(errs, field.NotSupported(enginePath.Child("service", "type"), engine.Service.Type, serviceTypes))
 	}
 	return errs
 }
@@ -173,7 +173,7 @@ func validateRequestsWithinLimits(path *field.Path, resources corev1.ResourceReq
 
 // validateKeeper checks the keeper component, which only the replicated
 // topology uses and whose ensemble size is fixed.
-func validateKeeper(instance *corev1alpha1.Instance) field.ErrorList {
+func validateKeeper(instance *oecorev1.Instance) field.ErrorList {
 	keeper, ok := instance.Spec.Components[common.ComponentKeeper]
 	if !ok {
 		return nil
@@ -234,7 +234,7 @@ func validateConfiguration(configuration string) error {
 
 // validateTransitions rejects, on an update of an Instance whose cluster the
 // provider has started creating, the changes the cluster cannot take.
-func validateTransitions(spec *corev1alpha1.ProviderSpec, in, old *corev1alpha1.Instance) field.ErrorList {
+func validateTransitions(spec *oecorev1.ProviderSpec, in, old *oecorev1.Instance) field.ErrorList {
 	if old == nil || !clusterStarted(old) {
 		return nil
 	}
@@ -275,11 +275,11 @@ func validateTransitions(spec *corev1alpha1.ProviderSpec, in, old *corev1alpha1.
 // Pending until the cluster is first available, so it cannot tell. A phase
 // other than Pending is still a sign, for a status written by an earlier
 // runtime, which set no Synced condition.
-func clusterStarted(old *corev1alpha1.Instance) bool {
-	if old.Status.Phase != "" && old.Status.Phase != corev1alpha1.InstancePhasePending {
+func clusterStarted(old *oecorev1.Instance) bool {
+	if old.Status.Phase != "" && old.Status.Phase != oecorev1.InstancePhasePending {
 		return true
 	}
-	return meta.FindStatusCondition(old.Status.Conditions, corev1alpha1.ConditionSynced) != nil
+	return meta.FindStatusCondition(old.Status.Conditions, oecorev1.ConditionSynced) != nil
 }
 
 // validateShardsTransition rejects removing shards: a removed shard's data
@@ -294,7 +294,7 @@ func validateShardsTransition(from, to int) field.ErrorList {
 
 // keeperStorageClass returns the StorageClass a new Keeper gets: its own,
 // else the engine's.
-func keeperStorageClass(instance *corev1alpha1.Instance) *string {
+func keeperStorageClass(instance *oecorev1.Instance) *string {
 	if keeper := instance.Spec.Components[common.ComponentKeeper]; keeper.Storage != nil && keeper.Storage.StorageClass != nil {
 		return keeper.Storage.StorageClass
 	}
@@ -314,7 +314,7 @@ func validateStorageClassTransition(path *field.Path, fromClass, toClass *string
 
 // validateVersionTransition rejects downgrading a component: newer releases
 // may have written data or metadata older ones cannot read.
-func validateVersionTransition(spec *corev1alpha1.ProviderSpec, name string, in, old *corev1alpha1.Instance) field.ErrorList {
+func validateVersionTransition(spec *oecorev1.ProviderSpec, name string, in, old *oecorev1.Instance) field.ErrorList {
 	from, err := componentImage(spec, old, name, old.Spec.Components[name])
 	if err != nil {
 		return nil
@@ -338,7 +338,7 @@ func validateDowngrade(path *field.Path, current, desired string) field.ErrorLis
 }
 
 // imageSourcePath is the field the component's image is chosen by.
-func imageSourcePath(instance *corev1alpha1.Instance, name string) *field.Path {
+func imageSourcePath(instance *oecorev1.Instance, name string) *field.Path {
 	component := instance.Spec.Components[name]
 	switch {
 	case component.Image != "":

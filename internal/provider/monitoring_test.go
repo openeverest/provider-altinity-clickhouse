@@ -27,8 +27,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -36,7 +36,7 @@ import (
 // The engine's native endpoint is published once the cluster has served,
 // and kept while later changes roll the pods.
 func TestMonitoringSources(t *testing.T) {
-	engine := corev1alpha1.MetricsEndpoint{
+	engine := oecorev1.MetricsEndpoint{
 		Component: common.ComponentEngine,
 		PodSelector: map[string]string{
 			controller.InstanceLabel:  "db",
@@ -50,13 +50,13 @@ func TestMonitoringSources(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		objs []client.Object
-		want []corev1alpha1.MetricsEndpoint
+		want []oecorev1.MetricsEndpoint
 	}{
 		{name: "no cluster yet"},
 		{name: "cluster being created", objs: []client.Object{chiIn(creating)}},
-		{name: "cluster ready", objs: []client.Object{chiIn(completed)}, want: []corev1alpha1.MetricsEndpoint{engine}},
-		{name: "cluster updating", objs: []client.Object{chiIn(updating)}, want: []corev1alpha1.MetricsEndpoint{engine}},
-		{name: "operator aborted a change", objs: []client.Object{chiIn(aborted)}, want: []corev1alpha1.MetricsEndpoint{engine}},
+		{name: "cluster ready", objs: []client.Object{chiIn(completed)}, want: []oecorev1.MetricsEndpoint{engine}},
+		{name: "cluster updating", objs: []client.Object{chiIn(updating)}, want: []oecorev1.MetricsEndpoint{engine}},
+		{name: "operator aborted a change", objs: []client.Object{chiIn(aborted)}, want: []oecorev1.MetricsEndpoint{engine}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newTestContext(t, newTestInstance("db", "ns", ""), tc.objs...)
@@ -130,7 +130,7 @@ func TestProviderDeclaresMetrics(t *testing.T) {
 	for component, kind := range map[string]string{common.ComponentEngine: "clickhouse", common.ComponentKeeper: "clickhouse-keeper"} {
 		componentType := spec.Components[component].Type
 		assert.Equal(t, kind, spec.ComponentTypes[componentType].Kind)
-		assert.Equal(t, corev1alpha1.MetricsSourceNative, spec.Monitoring.ComponentTypes[componentType].Metrics)
+		assert.Equal(t, oecorev1.MetricsSourceNative, spec.Monitoring.ComponentTypes[componentType].Metrics)
 	}
 	assert.Empty(t, spec.Monitoring.Integrations, "the provider renders no operator-native integration")
 }

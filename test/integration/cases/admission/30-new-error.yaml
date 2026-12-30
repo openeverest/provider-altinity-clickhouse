@@ -1,5 +1,5 @@
 # Adds a CPU limit below ClickHouse's minimum to the stored replicas error.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: itest-ch-admission

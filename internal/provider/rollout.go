@@ -31,8 +31,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -231,7 +231,7 @@ const (
 // or temporarily moving a restore target to the source storage changes the CHI
 // and must not wait for an unrelated maintenance approval.
 func inputsHash(c *controller.Context) (string, error) {
-	stored := &corev1alpha1.Instance{}
+	stored := &oecorev1.Instance{}
 	if err := c.Get(stored, c.Name()); err != nil {
 		return "", fmt.Errorf("read stored Instance: %w", err)
 	}
@@ -254,13 +254,13 @@ func inputsHash(c *controller.Context) (string, error) {
 		restoreInput = string(activeRestore.UID) + ":" + activeRestore.Name
 	}
 	return hashJSON(struct {
-		Version       string                           `json:"version,omitempty"`
-		Topology      any                              `json:"topology,omitempty"`
-		Parameters    any                              `json:"parameters,omitempty"`
-		Components    any                              `json:"components,omitempty"`
-		Backup        *corev1alpha1.InstanceBackupSpec `json:"backup,omitempty"`
-		ActiveRestore string                           `json:"activeRestore,omitempty"`
-		Credentials   string                           `json:"credentials,omitempty"`
+		Version       string                       `json:"version,omitempty"`
+		Topology      any                          `json:"topology,omitempty"`
+		Parameters    any                          `json:"parameters,omitempty"`
+		Components    any                          `json:"components,omitempty"`
+		Backup        *oecorev1.InstanceBackupSpec `json:"backup,omitempty"`
+		ActiveRestore string                       `json:"activeRestore,omitempty"`
+		Credentials   string                       `json:"credentials,omitempty"`
 	}{spec.Version, spec.Topology, spec.Parameters, spec.Components, spec.Backup, restoreInput, credentials})
 }
 

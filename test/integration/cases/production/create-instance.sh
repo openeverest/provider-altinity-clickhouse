@@ -24,7 +24,7 @@ kubectl get clusterinstancepreset clickhouse-production -o json \
       | .spec.components.keeper.storage.size = "3Gi"
       | .spec.monitoring = {sources: {metrics: {policy: "Always"}}}
       | {
-          apiVersion: "core.openeverest.io/v1alpha1",
+          apiVersion: "core.openeverest.io/v1",
           kind: "Instance",
           metadata: {
             name: $name,

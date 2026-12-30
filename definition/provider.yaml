@@ -4,6 +4,11 @@
 
 name: altinity-clickhouse
 
+# The topology the provider runs for an Instance that names none, and the one
+# the UI pre-selects. Sync falls back to it: anything but replicated runs as
+# standalone.
+defaultTopology: standalone
+
 # Instance-wide parameters (Instance.spec.parameters), a Go type in
 # definition/types.go.
 parametersSchema: Parameters

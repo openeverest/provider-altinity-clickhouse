@@ -22,8 +22,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -45,7 +45,7 @@ func TestBuildCHIWithoutSchedulingPolicyPrefersSpreadingReplicas(t *testing.T) {
 func TestBuildCHIEmptyAffinityDisablesDefault(t *testing.T) {
 	instance := newTestInstance("db", "ns", "")
 	engine := instance.Spec.Components[common.ComponentEngine]
-	engine.SchedulingPolicy = &commonv1alpha1.SchedulingPolicy{Affinity: &corev1.Affinity{}}
+	engine.SchedulingPolicy = &commonv1.SchedulingPolicy{Affinity: &corev1.Affinity{}}
 	instance.Spec.Components[common.ComponentEngine] = engine
 	c := newTestContext(t, instance)
 
@@ -79,7 +79,7 @@ func TestBuildCHKFollowsEngineNodePlacement(t *testing.T) {
 
 	instance := newTestInstance("db", "ns", "")
 	engine := instance.Spec.Components[common.ComponentEngine]
-	engine.SchedulingPolicy = &commonv1alpha1.SchedulingPolicy{
+	engine.SchedulingPolicy = &commonv1.SchedulingPolicy{
 		SchedulerName: "custom-scheduler",
 		NodeSelector:  map[string]string{"node-role": "db"},
 		Affinity: &corev1.Affinity{
@@ -108,7 +108,7 @@ func TestBuildCHKFollowsEngineNodePlacement(t *testing.T) {
 }
 
 func TestBuildCHKAppliesKeeperSchedulingPolicy(t *testing.T) {
-	enginePolicy := &commonv1alpha1.SchedulingPolicy{
+	enginePolicy := &commonv1.SchedulingPolicy{
 		NodeSelector: map[string]string{"node-role": "db"},
 		Tolerations:  []corev1.Toleration{{Key: "dedicated", Effect: corev1.TaintEffectNoSchedule}},
 	}
@@ -121,7 +121,7 @@ func TestBuildCHKAppliesKeeperSchedulingPolicy(t *testing.T) {
 	engine.SchedulingPolicy = enginePolicy
 	instance.Spec.Components[common.ComponentEngine] = engine
 	keeper := instance.Spec.Components[common.ComponentKeeper]
-	keeper.SchedulingPolicy = &commonv1alpha1.SchedulingPolicy{TopologySpreadConstraints: &spread}
+	keeper.SchedulingPolicy = &commonv1.SchedulingPolicy{TopologySpreadConstraints: &spread}
 	instance.Spec.Components[common.ComponentKeeper] = keeper
 
 	chk, err := buildCHK(newTestContext(t, instance))
@@ -166,7 +166,7 @@ func TestBuildCHIAppliesSchedulingPolicy(t *testing.T) {
 
 	instance := newTestInstance("db", "ns", "")
 	engine := instance.Spec.Components[common.ComponentEngine]
-	engine.SchedulingPolicy = &commonv1alpha1.SchedulingPolicy{
+	engine.SchedulingPolicy = &commonv1.SchedulingPolicy{
 		SchedulerName:             "custom-scheduler",
 		NodeSelector:              map[string]string{"node-role": "db"},
 		Affinity:                  affinity,
@@ -219,8 +219,8 @@ func TestBuildCHISpreadsReplicasWithinShards(t *testing.T) {
 		{name: "one replica per shard renders as before", shards: 3, replicas: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			instance := withEngine(shardedInstance(tc.shards, tc.replicas), func(e *corev1alpha1.ComponentSpec) {
-				e.SchedulingPolicy = &commonv1alpha1.SchedulingPolicy{Affinity: tc.affinity, TopologySpreadConstraints: &spread}
+			instance := withEngine(shardedInstance(tc.shards, tc.replicas), func(e *oecorev1.ComponentSpec) {
+				e.SchedulingPolicy = &commonv1.SchedulingPolicy{Affinity: tc.affinity, TopologySpreadConstraints: &spread}
 			})
 			c := newTestContext(t, instance)
 			chi, err := buildCHI(c, layout(c))

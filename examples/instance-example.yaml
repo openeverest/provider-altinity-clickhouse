@@ -6,7 +6,7 @@
 #   2. Provider CR applied (provider.yaml)
 #   3. Operator running
 #   4. Provider controller running
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: example-instance
@@ -26,12 +26,11 @@ spec:
       # Optional: expose ClickHouse via a Service (defaults to ClusterIP).
       # Supported types: ClusterIP, LoadBalancer, NodePort.
       # service:
-      #   serviceType: LoadBalancer
+      #   type: LoadBalancer
       #   annotations:
       #     service.beta.kubernetes.io/aws-load-balancer-internal: "true"
-      #   loadBalancerService:
-      #     sourceRanges:
-      #       - "10.0.0.0/8"
+      #   loadBalancerSourceRanges:
+      #     - "10.0.0.0/8"
       # Optional: fine-tune ClickHouse server settings (rendered into config.d).
       # parameters:
       #   configuration: |

@@ -36,8 +36,8 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/definition"
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
@@ -57,7 +57,7 @@ var ownSecretSuffixes = []string{
 }
 
 // validateTLS checks the TLS parameters of in on their own.
-func validateTLS(in *corev1alpha1.Instance) field.ErrorList {
+func validateTLS(in *oecorev1.Instance) field.ErrorList {
 	tls, err := instanceTLS(in)
 	if err != nil {
 		return field.ErrorList{field.Invalid(field.NewPath("spec", "parameters"), field.OmitValueType{}, err.Error())}
@@ -142,7 +142,7 @@ const (
 // the provider has started creating, turning TLS off and changing where the
 // certificate comes from. validateDeployedTLS checks the same at reconcile
 // time, against the running cluster.
-func validateTLSTransition(in, old *corev1alpha1.Instance) field.ErrorList {
+func validateTLSTransition(in, old *oecorev1.Instance) field.ErrorList {
 	before, err := instanceTLS(old)
 	if err != nil || before.Mode == definition.TLSModeDisabled {
 		return nil
