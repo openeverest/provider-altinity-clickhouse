@@ -294,11 +294,9 @@ Day-2 operations on a replicated Instance:
 
 ### `topology-change`
 
-Switches a standalone Instance with a `MergeTree` table to the replicated
-topology: Keeper is provisioned and the CHI is reapplied with two replicas
-wired to it. The table keeps its rows on the first replica, its schema
-reaches the new replica, and rows copied into a `ReplicatedMergeTree` table
-replicate.
+Asks a running standalone Instance for the replicated topology. OpenEverest
+refuses the change, naming `spec.topology.type`, and the Instance stays
+standalone and `Ready`, with no Keeper.
 
 ### `admission`
 

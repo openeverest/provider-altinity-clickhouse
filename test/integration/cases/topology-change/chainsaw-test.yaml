@@ -4,26 +4,18 @@ metadata:
   name: topology-change
 spec:
   description: |
-    Switch a running standalone Instance to the replicated topology: the
-    provider provisions Keeper, then reapplies the ClickHouseInstallation
-    with two replicas wired to it. Existing tables keep their rows (they are
-    not converted to replicated engines), and data copied into a replicated
-    table reaches the new replica.
+    Ask a running standalone Instance for the replicated topology. OpenEverest
+    refuses any change to the topology of an Instance, naming
+    spec.topology.type, and the Instance stays standalone and Ready, with no
+    Keeper provisioned.
   timeouts:
-    exec: 20m
+    exec: 5m
     cleanup: 5m
   catch:
     - script:
         content: kubectl -n $NAMESPACE get instance,chi,chk,pods,pvc -o wide
     - script:
         content: kubectl logs -n default -l app.kubernetes.io/name=provider-altinity-clickhouse --tail=100
-    - script:
-        content: |
-          for pod in $(kubectl get pods -n default -l clickhouse.altinity.com/chi=itest-ch-topology -o name); do
-            echo "===== $pod"
-            kubectl describe -n default "$pod" | sed -n '/^Events:/,$p' || true
-            kubectl logs -n default "$pod" -c clickhouse --tail=80 || true
-          done
   steps:
     - name: standalone-to-replicated
       try:
@@ -32,13 +24,16 @@ spec:
         - assert:
             file: 10-assert.yaml
         - script:
-            content: sh ./seed.sh
-        - patch:
-            file: 20-replicated.yaml
+            content: |
+              kubectl patch instances.core.openeverest.io itest-ch-topology -n default \
+                --type merge --patch-file 20-replicated.yaml
+            check:
+              ($error != null): true
+              (contains($stderr, 'spec.topology.type')): true
         - assert:
             file: 20-assert.yaml
-        - script:
-            content: sh ./verify.sh
+        - error:
+            file: 20-error.yaml
       finally:
         - command:
             entrypoint: kubectl
@@ -47,6 +42,3 @@ spec:
         - command:
             entrypoint: kubectl
             args: [delete, pvc, -n, default, -l, clickhouse.altinity.com/chi=itest-ch-topology, --ignore-not-found, --wait=false]
-        - command:
-            entrypoint: kubectl
-            args: [delete, pvc, -n, default, -l, clickhouse-keeper.altinity.com/chk=itest-ch-topology-keeper, --ignore-not-found, --wait=false]

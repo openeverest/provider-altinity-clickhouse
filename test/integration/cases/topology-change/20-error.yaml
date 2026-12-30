@@ -1,0 +1,6 @@
+# No Keeper is provisioned for the refused topology.
+apiVersion: clickhouse-keeper.altinity.com/v1
+kind: ClickHouseKeeperInstallation
+metadata:
+  name: itest-ch-topology-keeper
+  namespace: default

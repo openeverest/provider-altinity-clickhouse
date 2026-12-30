@@ -1,12 +1,15 @@
-# Keeper is provisioned, then the CHI is reapplied with two replicas wired
-# to it.
-apiVersion: clickhouse-keeper.altinity.com/v1
-kind: ClickHouseKeeperInstallation
+# The Instance keeps the topology it runs.
+apiVersion: core.openeverest.io/v1
+kind: Instance
 metadata:
-  name: itest-ch-topology-keeper
+  name: itest-ch-topology
   namespace: default
+spec:
+  topology:
+    type: standalone
 status:
-  status: Completed
+  phase: Provisioned
+  (conditions[?type == 'Ready'].status | [0]): "True"
 ---
 apiVersion: clickhouse.altinity.com/v1
 kind: ClickHouseInstallation
@@ -17,18 +20,6 @@ spec:
   configuration:
     clusters:
       - layout:
-          replicasCount: 2
-    zookeeper:
-      keeper:
-        name: itest-ch-topology-keeper
+          replicasCount: 1
 status:
   status: Completed
----
-apiVersion: core.openeverest.io/v1
-kind: Instance
-metadata:
-  name: itest-ch-topology
-  namespace: default
-status:
-  phase: Provisioned
-  (conditions[?type == 'Ready'].status | [0]): "True"
