@@ -47,13 +47,8 @@ import (
 const (
 	backupClassName       = "clickhouse-backup"
 	backupConfigKey       = "config.yml"
-	backupConfigLabel     = "backup.openeverest.io/config"
-	backupStorageLabel    = "backup.openeverest.io/storage"
 	backupPodTemplateName = "default"
 
-	// backupUserAppliedAnnotation records, on the operator's credentials
-	// Secret, when the sidecars' configuration first named the backup user.
-	backupUserAppliedAnnotation = "backup.openeverest.io/user-applied-at"
 	// backupUserPropagationDelay is how long the pods may take to see the
 	// configuration of ClickHouse and of the sidecar, two volumes that the
 	// kubelet updates separately.

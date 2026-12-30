@@ -139,7 +139,7 @@ func TestCredentialsAreReadPastTheCache(t *testing.T) {
 	assert.True(t, users.Has("dba/password_sha256_hex"), "the seeded user, not the default one")
 	assert.False(t, users.Has(common.AppUserName+"/password_sha256_hex"))
 	assert.Equal(t, string(created.Data[common.CredentialsKeyRevision]),
-		chi.Spec.Templates.PodTemplates[0].ObjectMeta.Annotations[common.AnnotationCredentialsRevision])
+		chi.Spec.Templates.PodTemplates[0].ObjectMeta.Annotations[credentialsRevisionAnnotation])
 
 	generated := newInterceptedTestContext(t, cacheMissesSecret(credentialsSecretName("gen")), newTestInstance("gen", "ns", ""))
 	first, err := ensureCredentials(generated)
@@ -265,7 +265,7 @@ func TestBuildCHIHardensAuthentication(t *testing.T) {
 	assert.Equal(t, common.CredentialsKeyClusterSecret, cluster.Secret.ValueFrom.SecretKeyRef.Key)
 
 	// A counter, not a digest: nothing derived from a password leaves the Secret.
-	assert.Equal(t, "7", chi.Spec.Templates.PodTemplates[0].ObjectMeta.Annotations[common.AnnotationCredentialsRevision])
+	assert.Equal(t, "7", chi.Spec.Templates.PodTemplates[0].ObjectMeta.Annotations[credentialsRevisionAnnotation])
 }
 
 // Rotating the admin password is a user change: applied (rolling the pods)
@@ -281,7 +281,7 @@ func TestRolloutAppliesPasswordRotation(t *testing.T) {
 
 	require.Len(t, applied, 1)
 	assert.Empty(t, c.GetPendingMaintenance())
-	assert.Equal(t, "2", applied[0].Spec.Templates.PodTemplates[0].ObjectMeta.Annotations[common.AnnotationCredentialsRevision], "the pods roll")
+	assert.Equal(t, "2", applied[0].Spec.Templates.PodTemplates[0].ObjectMeta.Annotations[credentialsRevisionAnnotation], "the pods roll")
 }
 
 // persisted returns a fresh copy of a Secret written during a sync, to seed

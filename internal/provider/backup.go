@@ -240,9 +240,8 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1.Restore)
 }
 
 func backupConfigPropagationReady(c *controller.Context, restore *backupv1.Restore) (bool, error) {
-	const annotation = "backup.openeverest.io/config-applied-at"
 	now := time.Now().UTC()
-	value := restore.Annotations[annotation]
+	value := restore.Annotations[backupConfigAppliedAnnotation]
 	if applied, err := time.Parse(time.RFC3339Nano, value); err == nil {
 		return now.Sub(applied) >= backupConfigPropagationDelay, nil
 	}
@@ -250,7 +249,7 @@ func backupConfigPropagationReady(c *controller.Context, restore *backupv1.Resto
 	if restore.Annotations == nil {
 		restore.Annotations = make(map[string]string)
 	}
-	restore.Annotations[annotation] = now.Format(time.RFC3339Nano)
+	restore.Annotations[backupConfigAppliedAnnotation] = now.Format(time.RFC3339Nano)
 	if err := c.Client().Patch(c.Context(), restore, patch); err != nil {
 		return false, fmt.Errorf("record backup storage config propagation: %w", err)
 	}
