@@ -192,11 +192,6 @@ const (
 	// MinPasswordLength is the minimum length of a user-supplied password.
 	MinPasswordLength = 12
 
-	// AnnotationCredentialsRevision on the ClickHouse pod template changes with
-	// any credential, rolling the pods: the operator passes passwords as
-	// environment variables, read only at start-up.
-	AnnotationCredentialsRevision = "altinity-clickhouse.providers.openeverest.io/credentials-revision"
-
 	// HTTPPort is the plaintext ClickHouse HTTP port clients connect to.
 	HTTPPort = 8123
 
