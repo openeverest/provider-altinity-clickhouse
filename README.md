@@ -84,7 +84,7 @@ Stateful workloads additionally report:
 | Persistent storage | ✅ | `spec.components.engine.storage`; volumes are deleted with the Instance unless retained, see [Data retention](#data-retention) |
 | Storage expansion | ✅ | when the StorageClass allows volume expansion; growing volumes on one that does not is rejected |
 | Backups (on demand) | ✅ | full backups to one S3-compatible `BackupStorage`; managed by Altinity's backup CR |
-| Backups (scheduled) | ❌ | blocked by the Altinity 0.28 cluster-wide backup cache; tracked in #114 |
+| Backups (scheduled) | ❌ | not supported yet; tracked in #114 |
 | Point-in-time recovery | ❌ | planned |
 | Restore | ✅ | restore a full backup into the source Instance |
 
@@ -613,11 +613,8 @@ Instance created by those versions recovers through a held
 Until it is approved, backups go on as before, without the check for tables that are not
 replicated, and clients stay locked out.
 
-Recurring schedules are not advertised yet: Altinity 0.28's separate backup
-manager cannot use its cluster-wide namespace cache, so a
-`ClickHouseBackupSchedule` created outside the operator's own namespace cannot
-reconcile. This remains tracked in #114. Time-based retention and
-point-in-time recovery are also not supported.
+Recurring schedules are not supported yet; they are tracked in #114. Time-based
+retention and point-in-time recovery are also not supported.
 
 A backup reads one replica of each shard, which has all rows of the replicated tables. Tables
 of other engines, such as `MergeTree`, may have different rows on each replica. With several
@@ -636,8 +633,8 @@ spec:
 On-demand backups set `deletionPolicy: Delete` by default. The provider
 deletes their remote data before removing the operator `ClickHouseBackup`;
 use `Retain` to keep the objects in storage. Restores accept a successful
-on-demand `Backup` from the same Instance. Cross-Instance restore is blocked by
-the same Altinity 0.28 cluster-wide backup cache limitation tracked in #114.
+on-demand `Backup` from the same Instance. Cross-Instance restore is not
+supported yet; it is tracked in #114 too.
 
 A restore drops the tables of the backup and creates them again. Stop the applications first:
 one that writes loses those rows, and one that runs `CREATE TABLE IF NOT EXISTS` in between
@@ -938,9 +935,9 @@ Besides the shared component fields (`replicas`, `resources`, `storage`, `servic
 
 ClickHouse applies some server settings live, such as `max_concurrent_queries`, up to two
 minutes after the Instance is `Ready` again; for the others the operator restarts one replica at a time. The column `changeable_without_restart` of
-`system.server_settings` tells which. If you run the operator separately, give it the
-`ClickHouseOperatorConfiguration` of this chart, without which it restarts ClickHouse with
-every change.
+`system.server_settings` tells which. If you run the operator separately, use 0.28.1 or
+newer: 0.28.0 restarts ClickHouse with every change, unless you give it the
+`ClickHouseOperatorConfiguration` of this chart.
 
 The `keeper` component (`replicated` topology) takes `resources` and `storage`; see
 [ClickHouse Keeper](#clickhouse-keeper).
