@@ -163,7 +163,7 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1.Restore)
 	if origin := source.Spec.Origin.InstanceRef; origin == nil || origin.Name != c.Name() {
 		return controller.RestoreExecutionStatus{
 			State:   backupv1.RestoreStateFailed,
-			Message: "Cross-Instance restore is not supported by the bundled Altinity 0.28 cluster-wide backup cache",
+			Message: "Cross-Instance restore is not supported yet",
 		}, nil
 	}
 

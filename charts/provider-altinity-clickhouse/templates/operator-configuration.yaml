@@ -2,11 +2,16 @@
 Added by the Altinity operator to its own configuration; of the restart rules
 matching a setting, the last one counts.
 
-The operator stores the configuration it applied without marking which values
-come from a Secret. It then takes the replication password, which the provider
-sets that way on every cluster, for changed, and restarts ClickHouse with every
-change of the ClickHouseInstallation. A pod only gets another password by being
-replaced, so this setting never needs a restart of its own.
+Operator 0.28.0 stores the configuration it applied without marking which values
+come from a Secret, and compares the marks too. It then takes the replication
+password, which the provider sets that way on every cluster, for changed, and
+restarts ClickHouse with every change of the ClickHouseInstallation. A pod only
+gets another password by being replaced, so this setting never needs a restart
+of its own.
+
+Operator 0.28.1 fixes that (Altinity/clickhouse-operator#1987). The rule stays
+for upgrades from 0.28.0: an operator restarts itself when its configuration is
+deleted, and the old one could then restart ClickHouse before it is replaced.
 */ -}}
 apiVersion: clickhouse.altinity.com/v1
 kind: ClickHouseOperatorConfiguration

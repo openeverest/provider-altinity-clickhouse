@@ -174,9 +174,7 @@ It does not support:
 - point-in-time recovery;
 - transactional consistency across multiple shards.
 
-The Altinity 0.28 backup-manager namespace
-cache currently blocks schedules and cross-Instance restore from this provider;
-both remain tracked in
+Schedules and cross-Instance restore are tracked in
 [#114](https://github.com/openeverest/provider-altinity-clickhouse/issues/114).
 
 Keeper is not part of an engine backup. A restore drill must therefore include
