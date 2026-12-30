@@ -51,3 +51,5 @@ spec:
         type: LoadBalancer
     keeper:
       type: clickhouse-keeper
+      storage:
+        size: 10Gi

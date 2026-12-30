@@ -4,7 +4,15 @@
 
 config:
   components:
-    engine: {}
+    # The defaults: block carries shape only, the value Sync uses for an
+    # unset replicas (internal/provider/layout.go). The server never picks
+    # capacity: without resources the engine has no requests or limits, and
+    # storage.size is required. Clients copy both from the default preset,
+    # clickhouse-standalone in the chart's values.yaml, which the uiSchema
+    # pre-fills below equal (TestShapeDefaultsMatchTopologiesAndPresets).
+    engine:
+      defaults:
+        replicas: 1
 
 ui:
   sections:
@@ -40,8 +48,8 @@ ui:
                 label: "CPU"
                 unitLabel: "CPU"
                 defaultValue: 1
+                helperText: "Leave empty for no limit"
               validation:
-                required: true
                 min: 1
             memory:
               uiType: quantity
@@ -49,9 +57,9 @@ ui:
               fieldParams:
                 label: "Memory"
                 defaultValue: 4
+                helperText: "Leave empty for no limit"
                 unit: "Gi"
               validation:
-                required: true
                 min: 1
             disk:
               uiType: quantity

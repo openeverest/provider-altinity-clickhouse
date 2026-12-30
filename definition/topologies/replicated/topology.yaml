@@ -12,8 +12,19 @@
 config:
   parametersSchema: ReplicatedTopologyParameters
   components:
-    engine: {}
-    keeper: {}
+    # The defaults: blocks carry shape only, the values Sync uses for an
+    # unset replicas (internal/provider/layout.go; Keeper always runs 3).
+    # The server never picks capacity: without resources a component has
+    # no requests or limits, and the engine and keeper storage.size are
+    # required. Clients copy both from the default preset,
+    # clickhouse-replicated in the chart's values.yaml, which the uiSchema
+    # pre-fills below equal (TestShapeDefaultsMatchTopologiesAndPresets).
+    engine:
+      defaults:
+        replicas: 2
+    keeper:
+      defaults:
+        replicas: 3
 
 ui:
   sections:
@@ -98,8 +109,8 @@ ui:
                 label: "CPU"
                 unitLabel: "CPU"
                 defaultValue: 2
+                helperText: "Leave empty for no limit"
               validation:
-                required: true
                 min: 1
             memory:
               uiType: quantity
@@ -107,9 +118,9 @@ ui:
               fieldParams:
                 label: "Memory"
                 defaultValue: 8
+                helperText: "Leave empty for no limit"
                 unit: "Gi"
               validation:
-                required: true
                 min: 2
             disk:
               uiType: quantity
@@ -149,8 +160,8 @@ ui:
                 label: "CPU"
                 unitLabel: "CPU"
                 defaultValue: 1
+                helperText: "Leave empty for no limit"
               validation:
-                required: true
                 min: 0.5
             memory:
               uiType: quantity
@@ -158,9 +169,9 @@ ui:
               fieldParams:
                 label: "Memory"
                 defaultValue: 1
+                helperText: "Leave empty for no limit"
                 unit: "Gi"
               validation:
-                required: true
                 min: 1
             disk:
               uiType: quantity

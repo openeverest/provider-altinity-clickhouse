@@ -122,6 +122,10 @@ func validateEngine(instance *oecorev1.Instance, engine oecorev1.ComponentSpec) 
 		}
 	}
 	errs = append(errs, validateRequestsWithinLimits(enginePath, resolveResources(engine))...)
+	if !hasStorageSize(engine) {
+		errs = append(errs, field.Required(enginePath.Child("storage", "size"),
+			storageSizeRequiredMessage(common.ComponentEngine)))
+	}
 
 	replicasPath := enginePath.Child("replicas")
 	shards := numShards(instance)
@@ -157,12 +161,21 @@ func validateEngine(instance *oecorev1.Instance, engine oecorev1.ComponentSpec) 
 	return errs
 }
 
+// hasStorageSize reports whether a component sets the size of its volumes.
+func hasStorageSize(component oecorev1.ComponentSpec) bool {
+	return component.Storage != nil && !component.Storage.Size.IsZero()
+}
+
 // validateRequestsWithinLimits rejects a request above its limit, which
-// Kubernetes would refuse when creating the pods.
+// Kubernetes would refuse when creating the pods. A request without a limit
+// is not bounded.
 func validateRequestsWithinLimits(path *field.Path, resources corev1.ResourceRequirements) field.ErrorList {
 	var errs field.ErrorList
 	for _, name := range []corev1.ResourceName{corev1.ResourceCPU, corev1.ResourceMemory} {
 		request, limit := resources.Requests[name], resources.Limits[name]
+		if limit.IsZero() {
+			continue
+		}
 		if request.Cmp(limit) > 0 {
 			errs = append(errs, field.Invalid(path.Child("resources", "requests").Key(string(name)), request.String(),
 				"must not exceed the limit "+limit.String()))
@@ -172,17 +185,23 @@ func validateRequestsWithinLimits(path *field.Path, resources corev1.ResourceReq
 }
 
 // validateKeeper checks the keeper component, which only the replicated
-// topology uses and whose ensemble size is fixed.
+// topology uses, which needs it for the size of the Keeper volumes, and whose
+// ensemble size is fixed.
 func validateKeeper(instance *oecorev1.Instance) field.ErrorList {
 	keeper, ok := instance.Spec.Components[common.ComponentKeeper]
-	if !ok {
-		return nil
-	}
-	if instance.GetTopologyType() != common.TopologyReplicated {
+	replicated := instance.GetTopologyType() == common.TopologyReplicated
+	switch {
+	case ok && !replicated:
 		return field.ErrorList{field.Forbidden(keeperPath, "only the replicated topology runs Keeper")}
+	case !replicated:
+		return nil
 	}
 
 	var errs field.ErrorList
+	if !hasStorageSize(keeper) {
+		errs = append(errs, field.Required(keeperPath.Child("storage", "size"),
+			storageSizeRequiredMessage(common.ComponentKeeper)))
+	}
 	if keeper.Replicas != nil && *keeper.Replicas != common.KeeperReplicas {
 		errs = append(errs, field.Invalid(keeperPath.Child("replicas"), *keeper.Replicas,
 			fmt.Sprintf("Keeper runs %d replicas; its size cannot be changed", common.KeeperReplicas)))
@@ -399,14 +418,17 @@ func validateDeployedEngine(c *controller.Context) (field.ErrorList, error) {
 	// Also against the running cluster: the previous Instance is not
 	// always at hand, e.g. when the change was stored without admission.
 	errs := validateShardsTransition(deployedShards(chi), layout(c).shards)
-	if current := dataVolumeClaimTemplate(chi); current != nil {
-		size, _ := resolveStorage(engine)
-		resizeErrs, err := validateResize(c, enginePath.Child("storage", "size"), current, size,
-			client.MatchingLabels{common.LabelCHIName: c.Name()})
-		if err != nil {
-			return nil, err
+	// An Instance stored without a size keeps the deployed one (see
+	// engineStorageSize), so there is nothing to compare.
+	if size, _ := resolveStorage(engine); !size.IsZero() {
+		if current := dataVolumeClaimTemplate(chi); current != nil {
+			resizeErrs, err := validateResize(c, enginePath.Child("storage", "size"), current, size,
+				client.MatchingLabels{common.LabelCHIName: c.Name()})
+			if err != nil {
+				return nil, err
+			}
+			errs = append(errs, resizeErrs...)
 		}
-		errs = append(errs, resizeErrs...)
 	}
 	// A version that does not resolve is reported by Sync.
 	if image, err := resolveImage(c, common.ComponentEngine, engine); err == nil {

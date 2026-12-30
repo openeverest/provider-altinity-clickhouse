@@ -131,13 +131,19 @@ openeverest:
 # -- ClusterInstancePresets installed with the provider: well-known starting
 # points users pick when they create an Instance in any namespace. Each entry
 # has a 'name' (prefixed with provider.shortName), 'enabled', and a 'spec' (an
-# Instance spec; providerRef is set by the chart). Presets are cluster-scoped,
+# Instance spec; providerRef is set by the chart). 'default: true' makes a
+# preset the default of its topology, which the Provider names in
+# spec.topologies.<name>.defaultPreset and the UI and everestctl start from:
+# at most one per topology, and it must set spec.topology.type. The provider
+# defaults the shape of an Instance only, never its capacity, so the default
+# presets carry the CPU, memory and storage sizes. Presets are cluster-scoped,
 # so a spec must not reference namespaced objects such as Secrets. version is
 # the provider's default version bundle; keep it in step with
 # definition/versions.yaml (a unit test checks it).
 presets:
   - name: standalone
     enabled: true
+    default: true
     spec:
       version: "26.8"
       topology:
@@ -154,6 +160,7 @@ presets:
             size: 25Gi
   - name: replicated
     enabled: true
+    default: true
     spec:
       version: "26.8"
       topology:

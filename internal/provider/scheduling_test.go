@@ -56,7 +56,7 @@ func TestBuildCHIEmptyAffinityDisablesDefault(t *testing.T) {
 }
 
 func TestBuildCHKWithoutSchedulingPolicyPrefersSpreadingKeeper(t *testing.T) {
-	c := newTestContext(t, newTestInstance("db", "ns", ""))
+	c := newTestContext(t, newReplicatedTestInstance(""))
 
 	chk, err := buildCHK(c)
 	require.NoError(t, err)
@@ -77,7 +77,7 @@ func TestBuildCHKFollowsEngineNodePlacement(t *testing.T) {
 	tolerations := []corev1.Toleration{{Key: "dedicated", Operator: corev1.TolerationOpEqual, Value: "db", Effect: corev1.TaintEffectNoSchedule}}
 	spread := []corev1.TopologySpreadConstraint{{MaxSkew: 1, TopologyKey: corev1.LabelHostname, WhenUnsatisfiable: corev1.DoNotSchedule}}
 
-	instance := newTestInstance("db", "ns", "")
+	instance := newReplicatedTestInstance("")
 	engine := instance.Spec.Components[common.ComponentEngine]
 	engine.SchedulingPolicy = &commonv1.SchedulingPolicy{
 		SchedulerName: "custom-scheduler",
@@ -116,7 +116,7 @@ func TestBuildCHKAppliesKeeperSchedulingPolicy(t *testing.T) {
 		MaxSkew: 1, TopologyKey: corev1.LabelHostname, WhenUnsatisfiable: corev1.DoNotSchedule,
 	}}
 
-	instance := newTestInstance("db", "ns", "")
+	instance := newReplicatedTestInstance("")
 	engine := instance.Spec.Components[common.ComponentEngine]
 	engine.SchedulingPolicy = enginePolicy
 	instance.Spec.Components[common.ComponentEngine] = engine
