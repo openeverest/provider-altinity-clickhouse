@@ -39,6 +39,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
@@ -50,8 +51,6 @@ import (
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 	"github.com/openeverest/provider-altinity-clickhouse/internal/openeverestcompat"
 )
-
-const backupConfigPropagationDelay = 30 * time.Second
 
 var (
 	_ controller.BackupProvider = (*Provider)(nil)
@@ -68,13 +67,16 @@ var (
 // +kubebuilder:rbac:groups=backup.openeverest.io,resources=restores,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=backup.openeverest.io,resources=restores/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=backup.openeverest.io,resources=restores/finalizers,verbs=update
-// +kubebuilder:rbac:groups=clickhouse.altinity.com,resources=clickhousebackups;clickhouserestores,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups=clickhouse.altinity.com,resources=clickhousebackups/status;clickhouserestores/status,verbs=get
-// +kubebuilder:rbac:groups=clickhouse.altinity.com,resources=clickhousebackups/finalizers;clickhouserestores/finalizers,verbs=update
+// +kubebuilder:rbac:groups=clickhouse.altinity.com,resources=clickhousebackups;clickhousebackupschedules;clickhouserestores,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=clickhouse.altinity.com,resources=clickhousebackups/status;clickhousebackupschedules/status;clickhouserestores/status,verbs=get
+// +kubebuilder:rbac:groups=clickhouse.altinity.com,resources=clickhousebackups/finalizers;clickhousebackupschedules/finalizers;clickhouserestores/finalizers,verbs=update
 
 func (p *Provider) SyncBackup(c *controller.Context, backup *backupv1.Backup) (controller.BackupExecutionStatus, error) {
 	if backup.Status.Path == "" {
 		return controller.BackupExecutionStatus{State: backupv1.BackupStatePending, Message: "Waiting for the backup path"}, nil
+	}
+	if scheduleOf(backup) != "" {
+		return syncScheduledBackup(c, backup)
 	}
 	// Only a Backup that has not started is checked. One that was refused stays
 	// so: the runtime syncs it again after a restart, when the table may be gone.
@@ -91,6 +93,14 @@ func (p *Provider) SyncBackup(c *controller.Context, backup *backupv1.Backup) (c
 				State: backupv1.BackupStatePending, Message: "Waiting for the ClickHouse user of the backup sidecars",
 			}, nil
 		}
+		if ready, err := instancePathReady(c); err != nil {
+			return controller.BackupExecutionStatus{}, err
+		} else if !ready {
+			return controller.BackupExecutionStatus{
+				State:   backupv1.BackupStatePending,
+				Message: "Waiting for the backup sidecars to use the storage path of the Instance",
+			}, nil
+		}
 		incomplete, err := p.checkBackupComplete(c, backup)
 		if err != nil {
 			return controller.BackupExecutionStatus{
@@ -102,6 +112,17 @@ func (p *Provider) SyncBackup(c *controller.Context, backup *backupv1.Backup) (c
 		if incomplete != "" {
 			return controller.BackupExecutionStatus{
 				State: backupv1.BackupStateFailed, Message: "Not started: " + incomplete,
+			}, nil
+		}
+		// Last, as the checks above take a while. The sidecars' configuration
+		// follows a restore late, so they may still seem to use the path of the
+		// Instance.
+		if restore, _, err := activeBackupRestore(c); err != nil {
+			return controller.BackupExecutionStatus{}, err
+		} else if restore != nil {
+			return controller.BackupExecutionStatus{
+				State:   backupv1.BackupStatePending,
+				Message: fmt.Sprintf("Waiting for Restore %q to finish", restore.Name),
 			}, nil
 		}
 	}
@@ -125,6 +146,10 @@ func (p *Provider) SyncBackup(c *controller.Context, backup *backupv1.Backup) (c
 	return out, nil
 }
 
+// restoreNeedsKeeper is why a standalone Instance is refused: the operator
+// restores the tables ON CLUSTER, which fails without Keeper.
+const restoreNeedsKeeper = "needs Keeper, which the standalone topology does not have; use the replicated topology"
+
 func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1.Restore) (controller.RestoreExecutionStatus, error) {
 	// Once started, a restore only follows the operator: when it is over, the
 	// sidecars are back on the storage path of the Instance, and its source
@@ -139,6 +164,15 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1.Restore)
 		if state := restore.Status.State; state == backupv1.RestoreStateSucceeded || state == backupv1.RestoreStateFailed {
 			return controller.RestoreExecutionStatus{State: state}, nil
 		}
+	} else if restore.Status.State == backupv1.RestoreStateFailed {
+		// Refused before the start. The sidecars no longer follow this Restore,
+		// so trying again would make it Pending and move them back and forth.
+		return controller.RestoreExecutionStatus{State: restore.Status.State, Message: restore.Status.Message}, nil
+	}
+	if !layout(c).keeper {
+		return controller.RestoreExecutionStatus{
+			State: backupv1.RestoreStateFailed, Message: "Restoring " + restoreNeedsKeeper,
+		}, nil
 	}
 	source, err := restoreSourceBackup(c, restore)
 	if err != nil {
@@ -160,10 +194,11 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1.Restore)
 			State: backupv1.RestoreStatePending, Message: fmt.Sprintf("Waiting for Backup %q to succeed", source.Name),
 		}, nil
 	}
-	if origin := source.Spec.Origin.InstanceRef; origin == nil || origin.Name != c.Name() {
+	origin := source.Spec.Origin.InstanceRef
+	if origin == nil {
 		return controller.RestoreExecutionStatus{
 			State:   backupv1.RestoreStateFailed,
-			Message: "Cross-Instance restore is not supported yet",
+			Message: "Restoring an imported Backup is not supported yet",
 		}, nil
 	}
 
@@ -173,7 +208,8 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1.Restore)
 	}
 	if desired == nil || desired.Restore == nil || desired.Restore.Name != restore.Name {
 		return controller.RestoreExecutionStatus{
-			State: backupv1.RestoreStatePending, Message: "Waiting for the target backup storage path",
+			State:   backupv1.RestoreStatePending,
+			Message: "Waiting for running backups and earlier restores of the Instance to finish",
 		}, nil
 	}
 	chi := &chiv1.ClickHouseInstallation{}
@@ -191,34 +227,44 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1.Restore)
 			State: backupv1.RestoreStatePending, Message: "Waiting for the ClickHouse backup sidecars to use the source path",
 		}, nil
 	}
-	applied, err := backupStorageConfigApplied(c, desired)
+	// Both record when they first see the sidecars' configuration, so that the
+	// two delays run at the same time.
+	userReady, err := backupUserReady(c)
 	if err != nil {
 		return controller.RestoreExecutionStatus{}, err
 	}
-	if !applied {
+	pathReady, err := storagePathReady(c, desired)
+	if err != nil {
+		return controller.RestoreExecutionStatus{}, err
+	}
+	switch {
+	case !pathReady:
 		return controller.RestoreExecutionStatus{
 			State: backupv1.RestoreStatePending, Message: "Waiting for the ClickHouse backup sidecars to load the source path",
 		}, nil
-	}
-	ready, err := backupConfigPropagationReady(c, restore)
-	if err != nil {
-		return controller.RestoreExecutionStatus{}, err
-	}
-	if !ready {
-		return controller.RestoreExecutionStatus{
-			State: backupv1.RestoreStatePending, Message: "Waiting for the backup manager cache to load the source path",
-		}, nil
-	}
-
-	if ready, err := backupUserReady(c); err != nil {
-		return controller.RestoreExecutionStatus{}, err
-	} else if !ready {
+	case !userReady:
 		return controller.RestoreExecutionStatus{
 			State: backupv1.RestoreStatePending, Message: "Waiting for the ClickHouse user of the backup sidecars",
 		}, nil
 	}
 
 	backupName := engineBackupName(source)
+	if origin.Name != c.Name() {
+		more, err := hasMoreShards(c, source, backupName)
+		if err != nil {
+			return controller.RestoreExecutionStatus{
+				State:   backupv1.RestoreStatePending,
+				Message: fmt.Sprintf("Waiting to check the shards of Backup %q: %v", source.Name, err),
+			}, nil
+		}
+		if more {
+			return controller.RestoreExecutionStatus{
+				State: backupv1.RestoreStateFailed,
+				Message: fmt.Sprintf("Not started: Backup %q has more shards than the %d of this Instance",
+					source.Name, layout(c).shards),
+			}, nil
+		}
+	}
 	operatorRestore := &chiv1.ClickHouseRestore{ObjectMeta: metav1.ObjectMeta{
 		Name: restore.Name, Namespace: restore.Namespace,
 	}}
@@ -239,24 +285,25 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1.Restore)
 	return out, nil
 }
 
-func backupConfigPropagationReady(c *controller.Context, restore *backupv1.Restore) (bool, error) {
-	now := time.Now().UTC()
-	value := restore.Annotations[backupConfigAppliedAnnotation]
-	if applied, err := time.Parse(time.RFC3339Nano, value); err == nil {
-		return now.Sub(applied) >= backupConfigPropagationDelay, nil
+// hasMoreShards reports whether the storage has the backup of a shard that the
+// Instance does not have: the operator would restore the others and succeed.
+// It refuses a backup that lacks a shard itself.
+func hasMoreShards(c *controller.Context, source *backupv1.Backup, name string) (bool, error) {
+	store, err := openBackupStore(c, source.Spec.StorageRef.Name)
+	if err != nil {
+		return false, err
 	}
-	patch := client.MergeFrom(restore.DeepCopy())
-	if restore.Annotations == nil {
-		restore.Annotations = make(map[string]string)
-	}
-	restore.Annotations[backupConfigAppliedAnnotation] = now.Format(time.RFC3339Nano)
-	if err := c.Client().Patch(c.Context(), restore, patch); err != nil {
-		return false, fmt.Errorf("record backup storage config propagation: %w", err)
-	}
-	return false, nil
+	ctx, cancel := context.WithTimeout(c.Context(), backupStoreCheckTimeout)
+	defer cancel()
+	objects, err := store.list(ctx, path.Join(source.Status.Path, common.CHIClusterName,
+		strconv.Itoa(layout(c).shards), name)+"/", 1)
+	return len(objects) > 0, err
 }
 
 func (p *Provider) CleanupBackup(c *controller.Context, backup *backupv1.Backup) (bool, error) {
+	if scheduleOf(backup) != "" {
+		return p.cleanupScheduledBackup(c, backup)
+	}
 	operatorBackup := &chiv1.ClickHouseBackup{}
 	if err := c.Get(operatorBackup, backup.Name); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -383,8 +430,10 @@ func restoreSourceBackup(c *controller.Context, restore *backupv1.Restore) (*bac
 	return backup, nil
 }
 
+// engineBackupName is the name of the backup in the storage. A schedule names
+// its own, and the Backup is named after them.
 func engineBackupName(backup *backupv1.Backup) string {
-	if backup.UID == "" {
+	if backup.UID == "" || scheduleOf(backup) != "" {
 		return backup.Name
 	}
 	sum := sha256.Sum256([]byte(backup.UID))
@@ -392,7 +441,11 @@ func engineBackupName(backup *backupv1.Backup) string {
 }
 
 func (p *Provider) BackupWatches() []controller.WatchConfig {
-	return []controller.WatchConfig{controller.WatchOwned(&chiv1.ClickHouseBackup{})}
+	return []controller.WatchConfig{
+		controller.WatchOwned(&chiv1.ClickHouseBackup{}),
+		controller.WatchExternal(&chiv1.ClickHouseBackupSchedule{},
+			handler.EnqueueRequestsFromMapFunc(enqueueScheduledBackups)),
+	}
 }
 
 func (p *Provider) RestoreWatches() []controller.WatchConfig {
@@ -428,56 +481,29 @@ func (p *Provider) deleteRemoteBackup(c *controller.Context, backup *backupv1.Ba
 	if p.backupDataDeleter != nil {
 		return p.backupDataDeleter(c, backup)
 	}
-	storage, err := c.BackupStorage(backup.Spec.StorageRef.Name)
+	store, err := openBackupStore(c, backup.Spec.StorageRef.Name)
 	if err != nil {
-		return false, fmt.Errorf("get BackupStorage %q for cleanup: %w", backup.Spec.StorageRef.Name, err)
+		return false, err
 	}
-	params, storageCredentials, err := openeverestcompat.BackupStorageS3(c, storage)
-	if err != nil {
-		return false, fmt.Errorf("decode BackupStorage %q for cleanup: %w", storage.Name, err)
-	}
-	storageTLS, err := c.BackupStorageTLS(storage,
-		backupclasses.TLSSupport(backupClassName, s3class.ClassName))
-	if err != nil {
-		return false, fmt.Errorf("decode BackupStorage %q TLS for cleanup: %w", storage.Name, err)
-	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	// The user explicitly opts in through BackupStorage.spec.tls.
-	transport.TLSClientConfig = &tls.Config{
-		MinVersion: tls.VersionTLS12, InsecureSkipVerify: storageTLS.InsecureSkipVerify, //nolint:gosec
-	}
-	client := awss3.NewFromConfig(aws.Config{
-		Region: params.Region,
-		Credentials: aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(
-			storageCredentials.AccessKeyID, storageCredentials.SecretAccessKey, "",
-		)),
-		HTTPClient: &http.Client{Transport: transport, Timeout: 5 * time.Minute},
-	}, func(options *awss3.Options) {
-		options.BaseEndpoint = aws.String(params.EndpointURL)
-		options.UsePathStyle = params.ForcePathStyle
-	})
 	for shard := 0; shard < layout(c).shards; shard++ {
 		prefixes := []string{
 			path.Join(backup.Status.Path, common.CHIClusterName, strconv.Itoa(shard), name) + "/",
 			path.Join(backup.Status.Path, "object_disks", common.CHIClusterName, strconv.Itoa(shard), name) + "/",
 		}
 		for _, prefix := range prefixes {
-			list, err := client.ListObjectsV2(c.Context(), &awss3.ListObjectsV2Input{
-				Bucket: aws.String(storage.Spec.Location.ObjectStore.Bucket),
-				Prefix: aws.String(prefix), MaxKeys: aws.Int32(1000),
-			})
+			listed, err := store.list(c.Context(), prefix, 1000)
 			if err != nil {
-				return false, fmt.Errorf("list backup objects under %q: %w", prefix, err)
+				return false, err
 			}
-			if len(list.Contents) == 0 {
+			if len(listed) == 0 {
 				continue
 			}
-			objects := make([]awss3types.ObjectIdentifier, 0, len(list.Contents))
-			for _, object := range list.Contents {
+			objects := make([]awss3types.ObjectIdentifier, 0, len(listed))
+			for _, object := range listed {
 				objects = append(objects, awss3types.ObjectIdentifier{Key: object.Key})
 			}
-			deleted, err := client.DeleteObjects(c.Context(), &awss3.DeleteObjectsInput{
-				Bucket: aws.String(storage.Spec.Location.ObjectStore.Bucket),
+			deleted, err := store.client.DeleteObjects(c.Context(), &awss3.DeleteObjectsInput{
+				Bucket: aws.String(store.bucket),
 				Delete: &awss3types.Delete{Objects: objects, Quiet: aws.Bool(true)},
 			})
 			if err != nil {
@@ -492,4 +518,55 @@ func (p *Provider) deleteRemoteBackup(c *controller.Context, backup *backupv1.Ba
 		}
 	}
 	return true, nil
+}
+
+// backupStoreCheckTimeout bounds a look into the storage before a restore.
+const backupStoreCheckTimeout = 20 * time.Second
+
+// backupStore reads and deletes the objects of a BackupStorage.
+type backupStore struct {
+	client *awss3.Client
+	bucket string
+}
+
+func openBackupStore(c *controller.Context, name string) (*backupStore, error) {
+	storage, err := c.BackupStorage(name)
+	if err != nil {
+		return nil, fmt.Errorf("get BackupStorage %q: %w", name, err)
+	}
+	params, storageCredentials, err := openeverestcompat.BackupStorageS3(c, storage)
+	if err != nil {
+		return nil, fmt.Errorf("decode BackupStorage %q: %w", storage.Name, err)
+	}
+	storageTLS, err := c.BackupStorageTLS(storage,
+		backupclasses.TLSSupport(backupClassName, s3class.ClassName))
+	if err != nil {
+		return nil, fmt.Errorf("decode BackupStorage %q TLS: %w", storage.Name, err)
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// The user explicitly opts in through BackupStorage.spec.tls.
+	transport.TLSClientConfig = &tls.Config{
+		MinVersion: tls.VersionTLS12, InsecureSkipVerify: storageTLS.InsecureSkipVerify, //nolint:gosec
+	}
+	s3Client := awss3.NewFromConfig(aws.Config{
+		Region: params.Region,
+		Credentials: aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(
+			storageCredentials.AccessKeyID, storageCredentials.SecretAccessKey, "",
+		)),
+		HTTPClient: &http.Client{Transport: transport, Timeout: 5 * time.Minute},
+	}, func(options *awss3.Options) {
+		options.BaseEndpoint = aws.String(params.EndpointURL)
+		options.UsePathStyle = params.ForcePathStyle
+	})
+	return &backupStore{client: s3Client, bucket: storage.Spec.Location.ObjectStore.Bucket}, nil
+}
+
+func (s *backupStore) list(ctx context.Context, prefix string, limit int32) ([]awss3types.Object, error) {
+	list, err := s.client.ListObjectsV2(ctx, &awss3.ListObjectsV2Input{
+		Bucket: aws.String(s.bucket), Prefix: aws.String(prefix), MaxKeys: aws.Int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list backup objects under %q: %w", prefix, err)
+	}
+	return list.Contents, nil
 }

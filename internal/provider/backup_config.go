@@ -17,6 +17,7 @@ package provider
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"path"
 	"sort"
@@ -67,31 +68,50 @@ type backupStorageConfig struct {
 
 // desiredBackupStorageConfig returns the storage path the CHI sidecars must
 // currently read. A pending/running/failed restore temporarily moves the
-// sidecars to the source Backup's path; a succeeded restore returns them to the
-// Instance's normal path.
+// sidecars to the source Backup's path, once no backup of the Instance can
+// write there any more; a succeeded restore returns them to the Instance's
+// normal path.
 func desiredBackupStorageConfig(c *controller.Context) (*backupStorageConfig, error) {
 	restore, source, err := activeBackupRestore(c)
 	if err != nil {
 		return nil, err
 	}
-	if restore != nil {
-		storage, err := c.BackupStorage(source.Spec.StorageRef.Name)
-		if err != nil {
-			return nil, fmt.Errorf("get BackupStorage for Restore %q: %w", restore.Name, err)
-		}
-		location := c.BackupLocation(source, storage)
-		if location == "" {
-			return nil, fmt.Errorf("backup %q has no recorded storage path", source.Name)
-		}
-		return &backupStorageConfig{
-			SecretName: backupStorageSecretName(c.Name()),
-			Storage:    storage,
-			StorageRef: storage.Name,
-			Path:       location,
-			Restore:    restore,
-		}, nil
+	if restore == nil {
+		return instanceBackupStorageConfig(c)
 	}
+	storage, err := c.BackupStorage(source.Spec.StorageRef.Name)
+	if err != nil {
+		return nil, fmt.Errorf("get BackupStorage for Restore %q: %w", restore.Name, err)
+	}
+	location := c.BackupLocation(source, storage)
+	if location == "" {
+		return nil, fmt.Errorf("backup %q has no recorded storage path", source.Name)
+	}
+	if restore.Status.OperatorRestoreRef == nil {
+		own, err := instanceBackupStorageConfig(c)
+		if err != nil && !isBackupConfigError(err) {
+			return nil, err
+		}
+		if own != nil && own.Path != "" && (own.Path != location || own.StorageRef != storage.Name) {
+			if busy, err := backupMayRun(c); err != nil {
+				return nil, err
+			} else if busy {
+				return own, nil
+			}
+		}
+	}
+	return &backupStorageConfig{
+		SecretName: backupStorageSecretName(c.Name()),
+		Storage:    storage,
+		StorageRef: storage.Name,
+		Path:       location,
+		Restore:    restore,
+	}, nil
+}
 
+// instanceBackupStorageConfig returns the storage path of the Instance's own
+// backups, nil when it takes none.
+func instanceBackupStorageConfig(c *controller.Context) (*backupStorageConfig, error) {
 	spec := c.Instance().Spec.Backup
 	if spec == nil || !spec.Enabled {
 		return nil, nil
@@ -108,7 +128,7 @@ func desiredBackupStorageConfig(c *controller.Context) (*backupStorageConfig, er
 	}
 	resolved := storages[0]
 	return &backupStorageConfig{
-		SecretName: boundedBackupResourceName(c.Name()+"-backup-storage", 253),
+		SecretName: backupStorageSecretName(c.Name()),
 		Storage:    resolved.Storage,
 		StorageRef: resolved.Name(),
 		Path:       resolved.Path,
@@ -117,6 +137,8 @@ func desiredBackupStorageConfig(c *controller.Context) (*backupStorageConfig, er
 	}, nil
 }
 
+// activeBackupRestore returns the oldest Restore that needs the sidecars, with
+// its source Backup.
 func activeBackupRestore(c *controller.Context) (*backupv1.Restore, *backupv1.Backup, error) {
 	restores, err := c.RestoresForInstance()
 	if err != nil {
@@ -127,8 +149,13 @@ func activeBackupRestore(c *controller.Context) (*backupv1.Restore, *backupv1.Ba
 	})
 	for i := range restores {
 		restore := &restores[i]
-		if !restore.DeletionTimestamp.IsZero() || restoreFinished(restore) {
+		started := restore.Status.OperatorRestoreRef != nil
+		// The operator may still be restoring for one that is being deleted.
+		if restoreFinished(restore) || (!restore.DeletionTimestamp.IsZero() && !started) {
 			continue
+		}
+		if !started && !layout(c).keeper {
+			continue // SyncRestore refuses it.
 		}
 		ref := restore.Spec.DataSource.Backup
 		if restore.Spec.DataSource.Type != backupv1.DataSourceTypeBackup || ref == nil {
@@ -141,10 +168,10 @@ func activeBackupRestore(c *controller.Context) (*backupv1.Restore, *backupv1.Ba
 			}
 			return nil, nil, fmt.Errorf("get source Backup %q for Restore %q: %w", ref.BackupRef.Name, restore.Name, err)
 		}
-		if source.Spec.Origin.External == nil && source.Status.Path == "" {
+		if source.Spec.Origin.InstanceRef == nil || source.Status.Path == "" {
 			continue
 		}
-		if source.Spec.Origin.InstanceRef == nil || source.Spec.Origin.InstanceRef.Name != c.Name() {
+		if !started && source.Status.State != backupv1.BackupStateSucceeded {
 			continue
 		}
 		return restore, source, nil
@@ -409,20 +436,15 @@ func ensureBackupOperatorCredentials(c *controller.Context, replace bool) error 
 // backupOperationRunning reports whether the operator is backing up or
 // restoring the Instance's cluster, or is about to.
 func backupOperationRunning(c *controller.Context) (bool, error) {
-	finished := func(status chiv1.OperationStatus) bool {
-		switch status.Phase {
-		case chiv1.OperationPhaseCompleted, chiv1.OperationPhaseFailed, chiv1.OperationPhaseAborted:
-			return true
-		default:
-			return false
-		}
+	if running, err := operatorBackupRunning(c); err != nil || running {
+		return running, err
 	}
-	backups := &chiv1.ClickHouseBackupList{}
-	if err := c.List(backups); err != nil {
-		return false, fmt.Errorf("list ClickHouseBackups: %w", err)
+	schedules, err := instanceSchedules(c)
+	if err != nil {
+		return false, err
 	}
-	for i := range backups.Items {
-		if backups.Items[i].Spec.ClickHouseInstallation == c.Name() && !finished(backups.Items[i].Status.OperationStatus) {
+	for _, schedule := range schedules {
+		if len(schedule.Status.Active) > 0 {
 			return true, nil
 		}
 	}
@@ -431,11 +453,143 @@ func backupOperationRunning(c *controller.Context) (bool, error) {
 		return false, fmt.Errorf("list ClickHouseRestores: %w", err)
 	}
 	for i := range restores.Items {
-		if restores.Items[i].Spec.ClickHouseInstallation == c.Name() && !finished(restores.Items[i].Status.OperationStatus) {
+		if restores.Items[i].Spec.ClickHouseInstallation == c.Name() && !operationFinished(restores.Items[i].Status.Phase) {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+func operationFinished(phase chiv1.OperationPhase) bool {
+	switch phase {
+	case chiv1.OperationPhaseCompleted, chiv1.OperationPhaseFailed, chiv1.OperationPhaseAborted:
+		return true
+	default:
+		return false
+	}
+}
+
+func operatorBackupRunning(c *controller.Context) (bool, error) {
+	backups := &chiv1.ClickHouseBackupList{}
+	if err := c.List(backups); err != nil {
+		return false, fmt.Errorf("list ClickHouseBackups: %w", err)
+	}
+	for i := range backups.Items {
+		if backups.Items[i].Spec.ClickHouseInstallation == c.Name() && !operationFinished(backups.Items[i].Status.Phase) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// backupMayRun reports whether a backup of the Instance's cluster runs, or a
+// schedule could still start one.
+func backupMayRun(c *controller.Context) (bool, error) {
+	if running, err := operatorBackupRunning(c); err != nil || running {
+		return running, err
+	}
+	schedules, err := instanceSchedules(c)
+	if err != nil {
+		return false, err
+	}
+	for _, schedule := range schedules {
+		if scheduleMayRun(schedule) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// storagePathReady reports whether every sidecar uses the storage path of
+// desired. The operator writes the path into the sidecars' configuration, and
+// the pods see it within backupUserPropagationDelay.
+func storagePathReady(c *controller.Context, desired *backupStorageConfig) (bool, error) {
+	since, err := storagePathSince(c, desired)
+	return err == nil && !since.IsZero() && time.Since(since) >= backupUserPropagationDelay, err
+}
+
+// storagePathSince returns when the sidecars' configuration was first seen with
+// the storage of desired, zero when it names another one. The time is counted
+// from the last change of what the sidecars have, whatever path that was.
+func storagePathSince(c *controller.Context, desired *backupStorageConfig) (time.Time, error) {
+	none := time.Time{}
+	generated, sidecar := &corev1.Secret{}, &corev1.Secret{}
+	if found, err := getOptional(c, generated, backupOperatorCredentialsSecretName(c.Name())); err != nil || !found {
+		return none, err
+	}
+	if found, err := getOptional(c, sidecar, backupSidecarConfigSecretName(c.Name())); err != nil || !found {
+		return none, err
+	}
+	hash, err := backupStorageHash(sidecar.Data[backupConfigKey])
+	if err != nil {
+		return none, fmt.Errorf("read generated backup Secret %q: %w", sidecar.Name, err)
+	}
+	seen, since, _ := strings.Cut(generated.Annotations[backupPathAppliedAnnotation], " ")
+	applied, err := time.Parse(time.RFC3339, since)
+	if seen != hash || err != nil {
+		applied = time.Now().UTC()
+		patch := client.MergeFrom(generated.DeepCopy())
+		if generated.Annotations == nil {
+			generated.Annotations = map[string]string{}
+		}
+		generated.Annotations[backupPathAppliedAnnotation] = hash + " " + applied.Format(time.RFC3339)
+		if err := c.Client().Patch(c.Context(), generated, patch); err != nil {
+			return none, fmt.Errorf("record when the backup storage path was applied: %w", err)
+		}
+	}
+	if desired == nil || desired.Storage == nil || desired.Reason != "" {
+		return none, nil
+	}
+	if used, err := backupStorageConfigApplied(c, desired); err != nil || !used {
+		return none, err
+	}
+	return applied, nil
+}
+
+// backupStorageHash identifies the storage a sidecar configuration names.
+func backupStorageHash(raw []byte) (string, error) {
+	var config struct {
+		S3 map[string]any `json:"s3"`
+	}
+	if err := yaml.Unmarshal(raw, &config); err != nil {
+		return "", err
+	}
+	encoded, err := json.Marshal(config.S3)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:8]), nil
+}
+
+// instancePathReady reports whether the sidecars use the storage path of the
+// Instance's own backups, and not that of a restore from another Instance.
+func instancePathReady(c *controller.Context) (bool, error) {
+	own, err := instanceBackupStorageConfig(c)
+	if isBackupConfigError(err) || (err == nil && own == nil) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// The sidecars' configuration follows the provider's Secret late.
+	secret := &corev1.Secret{}
+	if found, err := getOptional(c, secret, own.SecretName); err != nil {
+		return false, err
+	} else if found {
+		var config struct {
+			S3 struct {
+				Path string `json:"path"`
+			} `json:"s3"`
+		}
+		if err := yaml.Unmarshal(secret.Data[backupConfigKey], &config); err != nil {
+			return false, fmt.Errorf("decode backup storage Secret %q: %w", secret.Name, err)
+		}
+		if config.S3.Path != path.Join(own.Path, "{cluster}", "{shard}") {
+			return false, nil
+		}
+	}
+	return storagePathReady(c, own)
 }
 
 // backupUserReady reports whether ClickHouse and the backup sidecars agree on

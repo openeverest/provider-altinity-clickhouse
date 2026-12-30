@@ -1,0 +1,14 @@
+apiVersion: backup.openeverest.io/v1
+kind: Backup
+metadata:
+  name: itest-ch-source
+  namespace: default
+spec:
+  origin:
+    type: Instance
+    instanceRef:
+      name: itest-ch-source
+  classRef:
+    name: clickhouse-backup
+  storageRef:
+    name: clickhouse-backup-s3

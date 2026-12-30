@@ -73,7 +73,11 @@ func TestSyncBackupRefusesIncompleteBackups(t *testing.T) {
 			if tc.adminUser {
 				generated.Data[chconfig.ClickHouseBackupSecretKeyClickHouseUsername] = []byte("admin")
 			}
-			c := newTestContext(t, tc.instance.DeepCopy(), backup, generated, sidecar)
+			instance := tc.instance.DeepCopy()
+			withBackup, _ := backupTestInstance()
+			instance.UID, instance.Spec.Backup = withBackup.UID, withBackup.Spec.Backup
+			storage, storageSecret := backupTestStorage()
+			c := newTestContext(t, instance, backup, generated, sidecar, backupAccepted(storage), storageSecret)
 			p := New()
 			p.unreplicatedTables = func(*controller.Context) ([]string, error) { return tc.tables, tc.err }
 

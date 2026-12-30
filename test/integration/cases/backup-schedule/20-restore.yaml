@@ -1,0 +1,13 @@
+apiVersion: backup.openeverest.io/v1
+kind: Restore
+metadata:
+  name: itest-ch-sched
+  namespace: default
+spec:
+  instanceRef:
+    name: itest-ch-sched
+  dataSource:
+    type: Backup
+    backup:
+      backupRef:
+        name: BACKUP

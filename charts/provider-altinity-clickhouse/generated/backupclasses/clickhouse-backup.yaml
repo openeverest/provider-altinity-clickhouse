@@ -52,7 +52,8 @@ spec:
         insecureSkipVerify: Supported
   description: |
     ClickHouse backups and restores managed by the Altinity operator.
-    Supports on-demand full backups and restores.
+    Supports on-demand and scheduled full backups, and restores into the same or
+    another Instance.
   displayName: clickhouse-backup
   executionMode: ProviderManaged
   parametersSchema:
@@ -67,13 +68,14 @@ spec:
             shard even though some tables are not replicated. A backup reads one
             replica of each shard, so rows of such a table that are only on another
             replica are not in it. Set it when every replica has the same rows, or
-            when they can be lost. Otherwise such a backup fails before it starts.
+            when they can be lost. Otherwise such a backup fails before it starts, and
+            a schedule is suspended until the tables are converted.
           type: boolean
       type: object
   providerManaged:
     limits:
       maxPITREnabledStorages: 0
-      maxSchedulesPerStorage: 0
+      maxSchedulesPerStorage: 10
       maxStorages: 1
     pitr: None
     providerRef:

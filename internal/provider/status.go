@@ -105,6 +105,14 @@ func (p *Provider) Status(c *controller.Context) (controller.Status, error) {
 		return controller.Status{}, err
 	}
 	status := withDesiredReplicas(c, observe(o))
+	if message := seedingMessage(c); message != "" {
+		// Clients that connect now would find no data, or lose what they
+		// write. The runtime reports the restore itself.
+		status.Converged = false
+		status.Message = cmp.Or(status.Message, message)
+		status.Available, status.AvailableReason, status.AvailableMessage = "", "", ""
+		return status, nil
+	}
 
 	// The connection details are reported as soon as clients can connect,
 	// not only once the cluster has converged: whoever is told the database
@@ -117,6 +125,18 @@ func (p *Provider) Status(c *controller.Context) (controller.Status, error) {
 		status = p.lostTables.report(c, status)
 	}
 	return status, nil
+}
+
+// seedingMessage says what a new Instance that is still being seeded from its
+// data source waits for, or "" when it is not.
+func seedingMessage(c *controller.Context) string {
+	if c.Instance().Spec.DataSource == nil {
+		return ""
+	}
+	if s := c.GetDataSourceStatus(); s != nil && s.Done {
+		return ""
+	}
+	return "Restoring the backup of the data source"
 }
 
 // withDesiredReplicas reports how many pods each component will have once

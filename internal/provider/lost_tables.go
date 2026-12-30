@@ -224,6 +224,19 @@ func (l *lostTables) forget(c *controller.Context) {
 	delete(l.seen, types.NamespacedName{Namespace: c.Namespace(), Name: c.Name()})
 }
 
+// later asks for another reconcile of the Instance after d.
+func (l *lostTables) later(c *controller.Context, d time.Duration) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	again := l.again
+	l.mu.Unlock()
+	if again != nil {
+		again(reconcile.Request{NamespacedName: types.NamespacedName{Namespace: c.Namespace(), Name: c.Name()}}, d)
+	}
+}
+
 // requeueWith wraps the handler of a watch to take hold of the queue, the only
 // way for a provider to ask for a reconcile at a later time.
 func (l *lostTables) requeueWith(h handler.EventHandler) handler.EventHandler {

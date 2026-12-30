@@ -30,6 +30,8 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
 	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller/validationtest"
 
@@ -122,6 +124,10 @@ func addKeeper(in *oecorev1.Instance) {
 func TestValidate(t *testing.T) {
 	t.Parallel()
 	v := validationtest.New(t, New(), providerSpecPath)
+	dataSource := &backupv1.DataSource{
+		Type:   backupv1.DataSourceTypeBackup,
+		Backup: &backupv1.DataSourceBackup{BackupRef: commonv1.ObjectRef{Name: "b"}},
+	}
 
 	tests := []struct {
 		name    string
@@ -158,13 +164,24 @@ func TestValidate(t *testing.T) {
 			name:    "replicated engine without storage",
 			fixture: replicatedFixture,
 			mutate:  component(common.ComponentEngine, func(c *oecorev1.ComponentSpec) { c.Storage = nil }),
-			want: []string{"spec.components[engine].storage.size"},
+			want:    []string{"spec.components[engine].storage.size"},
 		},
 		{
 			name:    "Keeper without storage",
 			fixture: replicatedFixture,
 			mutate:  component(common.ComponentKeeper, func(c *oecorev1.ComponentSpec) { c.Storage = nil }),
 			want:    []string{"spec.components[keeper].storage.size"},
+		},
+		{
+			name:    "standalone from a backup",
+			fixture: standaloneFixture,
+			mutate:  func(in *oecorev1.Instance) { in.Spec.DataSource = dataSource },
+			want:    []string{"spec.dataSource"},
+		},
+		{
+			name:    "replicated from a backup",
+			fixture: replicatedFixture,
+			mutate:  func(in *oecorev1.Instance) { in.Spec.DataSource = dataSource },
 		},
 		{
 			name:    "no topology type",

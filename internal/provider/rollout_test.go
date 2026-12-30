@@ -35,6 +35,8 @@ import (
 	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
 	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
+
+	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
 
 // withCredentials adds the Instance's credentials Secret to live objects
@@ -74,7 +76,13 @@ func completedCHI() *chiv1.ClickHouseInstallation {
 func syncStandalone(t *testing.T, instance *oecorev1.Instance, live ...client.Object) ([]*chiv1.ClickHouseInstallation, *controller.Context) {
 	t.Helper()
 	var applied []*chiv1.ClickHouseInstallation
-	c := newInterceptedTestContext(t, captureCHIApply(t, &applied), instance, withCredentials(live)...)
+	live = withCredentials(live)
+	for _, obj := range live {
+		if owner := metav1.GetControllerOfNoCopy(obj); owner != nil && owner.Kind == "Instance" {
+			owner.UID = instance.UID
+		}
+	}
+	c := newInterceptedTestContext(t, captureCHIApply(t, &applied), instance, live...)
 	err := New().Sync(c)
 	if err != nil {
 		require.True(t, controller.IsWaitError(err), "unexpected error: %v", err)
@@ -127,6 +135,7 @@ func TestRolloutAppliesNewCluster(t *testing.T) {
 
 func TestRolloutInputsChangeForActiveRestore(t *testing.T) {
 	instance, credentials := backupTestInstance()
+	instance.Spec.Topology = &oecorev1.TopologySpec{Type: common.TopologyReplicated}
 	source := backupTestBackup("source", instance.Name)
 	source.Status.State = backupv1.BackupStateSucceeded
 	source.Status.Path = "backups/source"

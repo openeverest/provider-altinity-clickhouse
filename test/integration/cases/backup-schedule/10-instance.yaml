@@ -1,0 +1,48 @@
+apiVersion: core.openeverest.io/v1
+kind: Instance
+metadata:
+  name: itest-ch-sched
+  namespace: default
+spec:
+  providerRef:
+    name: altinity-clickhouse
+  topology:
+    type: replicated
+  backup:
+    enabled: true
+    classRef:
+      name: clickhouse-backup
+    storages:
+      - storageRef:
+          name: clickhouse-backup-s3
+        schedules:
+          - name: Every minute
+            enabled: true
+            cron: "* * * * *"
+            retention:
+              type: Count
+              count: 2
+  components:
+    engine:
+      type: clickhouse
+      replicas: 2
+      resources:
+        limits:
+          cpu: "1"
+          memory: 1Gi
+        requests:
+          cpu: 100m
+          memory: 256Mi
+      storage:
+        size: 5Gi
+    keeper:
+      type: clickhouse-keeper
+      resources:
+        limits:
+          cpu: 500m
+          memory: 1Gi
+        requests:
+          cpu: 50m
+          memory: 256Mi
+      storage:
+        size: 5Gi

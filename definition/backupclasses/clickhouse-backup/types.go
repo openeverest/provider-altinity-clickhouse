@@ -25,7 +25,8 @@ type ClickHouseBackupParameters struct {
 	// shard even though some tables are not replicated. A backup reads one
 	// replica of each shard, so rows of such a table that are only on another
 	// replica are not in it. Set it when every replica has the same rows, or
-	// when they can be lost. Otherwise such a backup fails before it starts.
+	// when they can be lost. Otherwise such a backup fails before it starts, and
+	// a schedule is suspended until the tables are converted.
 	// +optional
 	AllowNonReplicatedTables bool `json:"allowNonReplicatedTables,omitempty"`
 }

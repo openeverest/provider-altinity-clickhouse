@@ -33,9 +33,19 @@ var (
 	// Secret, when the sidecars' configuration first named the backup user.
 	backupUserAppliedAnnotation = controller.PrivateKey(common.ProviderName, "backup-user-applied-at")
 
-	// backupConfigAppliedAnnotation records, on a Restore, when the sidecars'
-	// configuration for it was applied.
-	backupConfigAppliedAnnotation = controller.PrivateKey(common.ProviderName, "backup-config-applied-at")
+	// backupPathAppliedAnnotation records, on the same Secret, a hash of the
+	// storage in the sidecars' configuration and when it was first seen.
+	backupPathAppliedAnnotation = controller.PrivateKey(common.ProviderName, "backup-path-applied")
+
+	// scheduleNameAnnotation and scheduleStorageAnnotation record, on a
+	// ClickHouseBackupSchedule, what the Backups of its runs refer to.
+	scheduleNameAnnotation    = controller.PrivateKey(common.ProviderName, "schedule-name")
+	scheduleStorageAnnotation = controller.PrivateKey(common.ProviderName, "schedule-storage")
+
+	// lastMirroredAnnotation, on the same object, is the newest backup that
+	// has got a Backup. Older ones do not get another one when the user
+	// deletes theirs.
+	lastMirroredAnnotation = controller.PrivateKey(common.ProviderName, "last-mirrored")
 
 	// credentialsRevisionAnnotation on the ClickHouse pod template changes
 	// with any credential, rolling the pods: the operator passes passwords as

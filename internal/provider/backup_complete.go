@@ -84,6 +84,25 @@ func (p *Provider) checkBackupComplete(c *controller.Context, backup *backupv1.B
 	if params.AllowNonReplicatedTables {
 		return "", nil
 	}
+	listed, err := p.nonReplicatedTables(c, clickHouseQueryTimeout)
+	if err != nil || listed == "" {
+		return "", err
+	}
+	return incompleteBackupMessage(listed, "spec.parameters.allowNonReplicatedTables"), nil
+}
+
+func incompleteBackupMessage(tables, parameter string) string {
+	return fmt.Sprintf("these tables are not replicated, and a backup reads one replica of each shard, so it could "+
+		"miss their rows: %s. Convert them to a Replicated engine, or set %s "+
+		"to back up only the rows on that replica", tables, parameter)
+}
+
+// nonReplicatedTables names the tables of the running cluster that a backup
+// would leave rows of out, "" when there are none.
+func (p *Provider) nonReplicatedTables(c *controller.Context, timeout time.Duration) (string, error) {
+	if layout(c).replicas < 2 {
+		return "", nil
+	}
 	// Until an upgraded cluster is approved to leave it to the sidecars,
 	// nobody can log in as the administrative user, the provider included.
 	// Its backups go on unchecked, as they did before the upgrade.
@@ -96,7 +115,7 @@ func (p *Provider) checkBackupComplete(c *controller.Context, backup *backupv1.B
 	}
 	list := p.unreplicatedTables
 	if list == nil {
-		list = unreplicatedTables
+		list = func(c *controller.Context) ([]string, error) { return unreplicatedTables(c, timeout) }
 	}
 	tables, err := list(c)
 	if err != nil {
@@ -109,14 +128,12 @@ func (p *Provider) checkBackupComplete(c *controller.Context, backup *backupv1.B
 	if rest := len(tables) - maxListedTables; rest > 0 {
 		listed += fmt.Sprintf(" and %d more", rest)
 	}
-	return fmt.Sprintf("these tables are not replicated, and a backup reads one replica of each shard, so it could "+
-		"miss their rows: %s. Convert them to a Replicated engine, or set spec.parameters.allowNonReplicatedTables "+
-		"to back up only the rows on that replica", listed), nil
+	return listed, nil
 }
 
 // unreplicatedTables runs unreplicatedTablesQuery on the Instance's cluster.
-func unreplicatedTables(c *controller.Context) ([]string, error) {
-	return queryCluster(c, clickHouseQueryTimeout, fmt.Sprintf(unreplicatedTablesQuery, common.CHIClusterName, layout(c).hosts()))
+func unreplicatedTables(c *controller.Context, timeout time.Duration) ([]string, error) {
+	return queryCluster(c, timeout, fmt.Sprintf(unreplicatedTablesQuery, common.CHIClusterName, layout(c).hosts()))
 }
 
 // queryCluster runs query as the administrative user on one of the replicas of
