@@ -155,7 +155,30 @@ jobs:
         env:
           INSTALL_OPENEVEREST: "true"
 
+      # provider-upgrade starts from the last published release. After a change
+      # of the OpenEverest contract, until a release built for the new one is
+      # published, no published release runs on the OpenEverest this checkout
+      # targets: its chart's compatibility check refuses to render here. Skip
+      # the case then instead of failing it; any other error fails it.
+      - name: Check that the published release runs on this OpenEverest
+        id: published
+        if: matrix.case == 'provider-upgrade'
+        run: |
+          if helm template provider-altinity-clickhouse \
+            oci://ghcr.io/openeverest/charts/provider-altinity-clickhouse \
+            --dry-run=server >/dev/null 2>render.err; then
+            exit 0
+          fi
+          cat render.err
+          if grep -q 'openeverest-compat-check.yaml' render.err; then
+            echo "::notice::provider-upgrade skipped: the last published release is not built for this OpenEverest. It runs again once a release built for it is published."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          exit 1
+
       - name: Run integration case (chainsaw)
+        if: steps.published.outputs.skip != 'true'
         run: make test-integration INTEGRATION_CASES=test/integration/cases/${{ matrix.case }}
 
       - name: Diagnostics on failure
