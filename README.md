@@ -39,6 +39,7 @@ never manages pods directly — all lifecycle work is delegated to the operator.
 
 | provider-altinity-clickhouse | OpenEverest | Altinity ClickHouse operator | Kubernetes |
 |---|---|---|---|
+| `0.7.x` | `2.0.0-rc.1` | `0.28.x` (`>= 0.28.0`, bundled) | `1.36` – `1.38` |
 | `0.6.x` | `2.0.0-alpha.2` | `0.28.x` (`>= 0.28.0`, bundled) | `1.36` – `1.38` |
 | `0.5.x` | `2.0.0-alpha.2` | `0.28.x` (`>= 0.28.0`, bundled) | `1.36` – `1.38` |
 | `0.4.x` | `2.0.0-alpha.1` | `0.28.x` (`>= 0.28.0`, bundled) | `1.30` – `1.34` |
