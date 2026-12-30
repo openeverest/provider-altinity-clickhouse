@@ -4,7 +4,8 @@ metadata:
   name: presets
 spec:
   description: |
-    The chart installs a ClusterInstancePreset per topology and a production
+    The chart installs a ClusterInstancePreset per topology, which the
+    Provider names as the topology's default preset, and a production
     replicated preset. Every preset is admitted as an Instance spec
     (server-side dry run, so the provider's admission webhook checks it), and
     an Instance created from the standalone preset becomes Ready. The

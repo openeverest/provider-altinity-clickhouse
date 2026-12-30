@@ -137,7 +137,8 @@ helm install provider-altinity-clickhouse \
   block the `Instance` until they are reverted.
 - The chart installs `ClusterInstancePreset` starting points:
   `clickhouse-standalone` (1 CPU, 4Gi, 25Gi) and `clickhouse-replicated` (one shard of 2
-  replicas with 2 CPU, 8Gi, 50Gi each, and 3 Keeper nodes with 1 CPU, 1Gi, 10Gi), plus
+  replicas with 2 CPU, 8Gi, 50Gi each, and 3 Keeper nodes with 1 CPU, 1Gi, 10Gi), each the
+  default preset of its topology (see [Defaults and presets](#defaults-and-presets)), plus
   `clickhouse-production` with 3 replicas per shard, required node spread for ClickHouse
   and Keeper, preferred zone spread, and `requireTLS`. The production profile and its
   deliberate non-blocking distinction from valid test/experimental configurations are
@@ -253,15 +254,42 @@ spec:
 
 Component names are defined by this provider — see [definition/provider.yaml](definition/provider.yaml).
 `spec.version` and `spec.topology` are optional; the provider defaults apply.
+`storage.size` is required: see [Defaults and presets](#defaults-and-presets).
 More examples live in [examples/](examples/).
+
+### Defaults and presets
+
+The provider defaults the shape of an Instance, never its capacity. Capacity comes from the
+Instance, which the UI and `everestctl` fill in from the topology's default preset.
+
+| Field | When unset |
+|---|---|
+| `spec.topology.type` | `standalone` |
+| engine `replicas` | 1 in `standalone`; 2 per shard in `replicated` |
+| `numShards` (`replicated`) | 1 |
+| Keeper replicas | always 3 |
+| engine and Keeper `resources` | no requests or limits; `resources: {}` is the same |
+| engine `storage.size` | required |
+| Keeper `storage.size` (`replicated`) | required, so the `replicated` topology needs the `keeper` component |
+
+The default presets are `clickhouse-standalone` and `clickhouse-replicated`, marked
+`default: true` in the chart's `presets` values. The Provider names them in
+`spec.topologies.<name>.defaultPreset`. At most one preset per topology may be the default,
+and it must set `spec.topology.type`, or the chart fails to render. The create form
+pre-fills the default preset's sizes. CPU and memory limits may be left empty for no limits.
+
+An Instance stored without a storage size, from before the size was required, keeps
+running with the size of its volumes. The provider logs that size, and the Instance
+reports a `SpecOutdated` condition asking for it. A change to such an Instance is applied
+only once it sets the size.
 
 ### Resources
 
-Each component's `resources` take CPU and memory limits and requests. An unset limit
-falls back to the default (engine: 1 CPU / 4Gi; Keeper: 500m / 1Gi), or to the request
-when that is higher; an unset request equals the limit. Setting only limits, as the UI
-does, therefore gives the pods the Guaranteed QoS class. The engine needs a limit of
-at least 1 CPU and 1Gi, and a request above its limit is rejected. The UI takes CPU in
+Each component's `resources` take CPU and memory limits and requests. The provider adds
+none of its own: a component without them runs without requests or limits. An unset
+request equals the limit, so setting only limits, as the UI does, gives the pods the
+Guaranteed QoS class. A request without a limit stays unbounded. The engine needs a limit
+of at least 1 CPU and 1Gi when it sets one, and a request above its limit is rejected. The UI takes CPU in
 cores, fractions included (`1.5`, Keeper from `0.5`), and memory and disk in Gi, and
 writes them as quantity strings; a value it did not change keeps its stored form (for
 example `8192Mi`).
@@ -840,20 +868,20 @@ spec:
 
 ### ClickHouse Keeper
 
-The `replicated` topology always runs three Keeper nodes. The optional `keeper` component
-sizes them; anything it leaves out keeps the defaults below:
+The `replicated` topology always runs three Keeper nodes. The `keeper` component sizes
+them, and must set `storage.size`:
 
 ```yaml
 spec:
   components:
     keeper:
       type: clickhouse-keeper
-      resources:
+      resources:          # optional: no requests or limits when unset
         limits:
-          cpu: "1"        # default 500m
-          memory: 2Gi     # default 1Gi
+          cpu: "1"
+          memory: 1Gi
       storage:
-        size: 20Gi        # default 10Gi; can grow, never shrink
+        size: 10Gi        # required; can grow, never shrink
         storageClass: ssd # default: the engine's class for new instances
 ```
 

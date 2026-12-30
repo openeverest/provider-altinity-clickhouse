@@ -34,6 +34,7 @@ import (
 	storagev1 "k8s.io/api/storage/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/managedfields"
@@ -151,7 +152,11 @@ func captureCHIApply(t *testing.T, applied *[]*chiv1.ClickHouseInstallation) int
 }
 
 func newTestInstance(name, namespace, engineParams string) *oecorev1.Instance {
-	engine := oecorev1.ComponentSpec{Image: "clickhouse/clickhouse-server:25.3"}
+	// Validate requires a storage size: the default presets' 25Gi.
+	engine := oecorev1.ComponentSpec{
+		Image:   "clickhouse/clickhouse-server:25.3",
+		Storage: &oecorev1.Storage{Size: resource.MustParse("25Gi")},
+	}
 	if engineParams != "" {
 		engine.Parameters = &runtime.RawExtension{Raw: []byte(engineParams)}
 	}
@@ -257,7 +262,7 @@ func TestStorageReclaimPolicy(t *testing.T) {
 		{name: "case-insensitive", params: `{"storageReclaimPolicy":"delete"}`, want: chiv1.PVCReclaimPolicyDelete},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := newTestContext(t, newTestInstance("db", "ns", tc.params))
+			c := newTestContext(t, newReplicatedTestInstance(tc.params))
 
 			chi, err := buildCHI(c, replicasLayout(2))
 			require.NoError(t, err)
@@ -381,6 +386,10 @@ func replicasLayout(n int) clusterLayout {
 func newReplicatedTestInstance(params string) *oecorev1.Instance {
 	instance := newTestInstance("db", "ns", params)
 	instance.Spec.Topology = &oecorev1.TopologySpec{Type: common.TopologyReplicated}
+	// Validate requires the Keeper storage size: the default preset's 10Gi.
+	instance.Spec.Components[common.ComponentKeeper] = oecorev1.ComponentSpec{
+		Storage: &oecorev1.Storage{Size: resource.MustParse("10Gi")},
+	}
 	return instance
 }
 

@@ -79,6 +79,9 @@ spec:
       type: clickhouse-keeper
   defaultTopology: standalone
   defaultVersion: "26.8"
+  description: ClickHouse clusters powered by the Altinity Kubernetes Operator for ClickHouse. Supports standalone and replicated topologies with a bundled ClickHouse Keeper quorum.
+  displayName: ClickHouse
+  iconData: data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAgKADAAQAAAABAAAAgAAAAABIjgR3AAADYElEQVR4Ae2cMYpUARQEVxGMxQ2MDL2ChzAy0BNs5B2M9AxG3sDYQ5h4ADONDBRjwcD/84WFEpu2rQ+bzE7z3qsumGSYiwsfCUhAAhKQgAQkIAEJSEACEviPCNw6bv0M73165D6C7MsjcwVy74/MC5B7cGQ+gNwZeXz8fQXZN0fmCci9PTKvQA5H7hzJhzB9F+buwZmXcN6f3HhmyXPuSriebKLP7eg0h9URUIC6SrILKUCWd900BairJLuQAmR5101TgLpKsgspQJZ33TQFqKsku5ACZHnXTVOAukqyCylAlnfdNAWoqyS7kAJkeddNU4C6SrILKUCWd900BairJLuQAmR5101TgLpKsgspQJZ33TQFqKsku5ACZHnXTVOAukqyCylAlnfdNAWoqyS7kAJkeddNU4C6SrILKUCWd900BairJLuQAmR5101TgLpKsgspQJZ33TQFqKsku5ACZHnXTVOAukqyCylAlnfdNAWoqyS7kAJkeddNU4C6SrILKUCWd900BairJLuQAmR5101TgLpKsgspQJZ33TQFqKskuxD9MeTslk67icCj4w2vb3rTdf9XgOuo/Huv3T9WfkbW9iOAUBvKKMBQmeQUBSDUhjIKMFQmOUUBCLWhjAIMlUlOUQBCbSijAENlklMUgFAbyijAUJnkFAUg1IYyCjBUJjlFAQi1oYwCDJVJTlEAQm0oowBDZZJTFIBQG8oowFCZ5BQFINSGMn4ncKPM78cZ78gpCkCo9WU+HSs9J2v5EUCoDWUUYKhMcooCEGpDGQUYKpOcogCE2lBGAYbKJKcoAKE2lFGAoTLJKQpAqA1lFGCoTHKKAhBqQxkFGCqTnKIAhNpQRgGGyiSnKAChNpRRgKEyySkKQKgNZRRgqExyigIQakMZBRgqk5yiAITaUEYBhsokpygAoTaUUYChMskpCkCoDWUUYKhMcooCEGpDGQUYKpOcogCE2lBGAYbKJKcoAKE2lFGAoTLJKQpAqA1lFGCoTHKKAhBqQxkFGCqTnKIAhNpQRgGGyiSnKAChNpRRgKEyySkKQKgNZRRgqExyigIQakMZBRgqk5xy/lj0FxI8Mj9h7gec+Q3O+wXnnePOLHnOXQnXk42PBCQgAQlIQAISkIAEJCABCUjgbxH4DW5uF8q6RUl6AAAAAElFTkSuQmCC
   monitoring:
     componentTypes:
       clickhouse:
@@ -302,13 +305,13 @@ spec:
                 cpu:
                   fieldParams:
                     defaultValue: 1
+                    helperText: Leave empty for no limit
                     label: CPU
                     unitLabel: CPU
                   path: spec.components.keeper.resources.limits.cpu
                   uiType: quantity
                   validation:
                     min: 0.5
-                    required: true
                 disk:
                   fieldParams:
                     defaultValue: 10
@@ -328,13 +331,13 @@ spec:
                 memory:
                   fieldParams:
                     defaultValue: 1
+                    helperText: Leave empty for no limit
                     label: Memory
                     unit: Gi
                   path: spec.components.keeper.resources.limits.memory
                   uiType: quantity
                   validation:
                     min: 1
-                    required: true
               componentsOrder:
                 - cpu
                 - memory
@@ -350,13 +353,13 @@ spec:
                 cpu:
                   fieldParams:
                     defaultValue: 2
+                    helperText: Leave empty for no limit
                     label: CPU
                     unitLabel: CPU
                   path: spec.components.engine.resources.limits.cpu
                   uiType: quantity
                   validation:
                     min: 1
-                    required: true
                 disk:
                   fieldParams:
                     defaultValue: 50
@@ -376,13 +379,13 @@ spec:
                 memory:
                   fieldParams:
                     defaultValue: 8
+                    helperText: Leave empty for no limit
                     label: Memory
                     unit: Gi
                   path: spec.components.engine.resources.limits.memory
                   uiType: quantity
                   validation:
                     min: 2
-                    required: true
               componentsOrder:
                 - cpu
                 - memory
@@ -601,13 +604,13 @@ spec:
                 cpu:
                   fieldParams:
                     defaultValue: 1
+                    helperText: Leave empty for no limit
                     label: CPU
                     unitLabel: CPU
                   path: spec.components.engine.resources.limits.cpu
                   uiType: quantity
                   validation:
                     min: 1
-                    required: true
                 disk:
                   fieldParams:
                     defaultValue: 25
@@ -627,13 +630,13 @@ spec:
                 memory:
                   fieldParams:
                     defaultValue: 4
+                    helperText: Leave empty for no limit
                     label: Memory
                     unit: Gi
                   path: spec.components.engine.resources.limits.memory
                   uiType: quantity
                   validation:
                     min: 1
-                    required: true
               componentsOrder:
                 - cpu
                 - memory
@@ -725,6 +728,7 @@ spec:
         - resources
         - tls
         - advanced
+  vendor: OpenEverest
   versions:
     - components:
         backupAgent: 2.8.3

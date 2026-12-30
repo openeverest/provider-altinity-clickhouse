@@ -1,3 +1,16 @@
+# The Provider names each topology's default preset, the preset marked
+# default: true in the chart's values.
+apiVersion: core.openeverest.io/v1
+kind: Provider
+metadata:
+  name: altinity-clickhouse
+spec:
+  topologies:
+    standalone:
+      defaultPreset: clickhouse-standalone
+    replicated:
+      defaultPreset: clickhouse-replicated
+---
 apiVersion: core.openeverest.io/v1
 kind: ClusterInstancePreset
 metadata:

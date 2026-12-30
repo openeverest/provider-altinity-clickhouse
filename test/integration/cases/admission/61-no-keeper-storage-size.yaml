@@ -1,0 +1,20 @@
+# The replicated topology requires the Keeper storage size too. An engine
+# without resources is valid: it runs without requests or limits. Applied
+# with a server-side dry run only.
+apiVersion: core.openeverest.io/v1
+kind: Instance
+metadata:
+  name: itest-ch-admission-nokeepersize
+  namespace: default
+spec:
+  providerRef:
+    name: altinity-clickhouse
+  topology:
+    type: replicated
+  components:
+    engine:
+      type: clickhouse
+      storage:
+        size: 10Gi
+    keeper:
+      type: clickhouse-keeper
