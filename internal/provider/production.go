@@ -19,8 +19,8 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 
 	"github.com/openeverest/provider-altinity-clickhouse/definition"
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
@@ -30,7 +30,7 @@ import (
 // profile without changing what the provider admits. Every warning names a
 // field the user can change: what the provider itself lacks is documented in
 // docs/production.md.
-func productionReadinessWarnings(in *corev1alpha1.Instance) []string {
+func productionReadinessWarnings(in *oecorev1.Instance) []string {
 	var warnings []string
 	engine := in.Spec.Components[common.ComponentEngine]
 
@@ -78,7 +78,7 @@ func productionReadinessWarnings(in *corev1alpha1.Instance) []string {
 	return warnings
 }
 
-func requiresNodeSpread(policy *commonv1alpha1.SchedulingPolicy) bool {
+func requiresNodeSpread(policy *commonv1.SchedulingPolicy) bool {
 	if policy == nil {
 		return false
 	}
@@ -101,7 +101,7 @@ func requiresNodeSpread(policy *commonv1alpha1.SchedulingPolicy) bool {
 	return false
 }
 
-func hasMonitoringDestination(in *corev1alpha1.Instance) bool {
+func hasMonitoringDestination(in *oecorev1.Instance) bool {
 	if in.Spec.Monitoring == nil {
 		return false
 	}
@@ -110,5 +110,5 @@ func hasMonitoringDestination(in *corev1alpha1.Instance) bool {
 	}
 	metrics := in.Spec.Monitoring.Sources
 	return metrics != nil && metrics.Metrics != nil &&
-		metrics.Metrics.Policy == corev1alpha1.MonitoringSourcePolicyAlways
+		metrics.Metrics.Policy == oecorev1.MonitoringSourcePolicyAlways
 }

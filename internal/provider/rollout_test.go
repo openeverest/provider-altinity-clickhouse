@@ -31,9 +31,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 )
 
@@ -71,7 +71,7 @@ func completedCHI() *chiv1.ClickHouseInstallation {
 
 // syncStandalone runs Sync for instance against live objects and returns the
 // CHIs it applied and the context (for pending maintenance and state).
-func syncStandalone(t *testing.T, instance *corev1alpha1.Instance, live ...client.Object) ([]*chiv1.ClickHouseInstallation, *controller.Context) {
+func syncStandalone(t *testing.T, instance *oecorev1.Instance, live ...client.Object) ([]*chiv1.ClickHouseInstallation, *controller.Context) {
 	t.Helper()
 	var applied []*chiv1.ClickHouseInstallation
 	c := newInterceptedTestContext(t, captureCHIApply(t, &applied), instance, withCredentials(live)...)
@@ -94,7 +94,7 @@ func rolloutState(t *testing.T, c *controller.Context) *corev1.Secret {
 
 // recordedState runs one Sync of instance on a Completed CHI and returns the
 // state Secret it records, as the starting point of a later reconcile.
-func recordedState(t *testing.T, instance *corev1alpha1.Instance) *corev1.Secret {
+func recordedState(t *testing.T, instance *oecorev1.Instance) *corev1.Secret {
 	t.Helper()
 	_, c := syncStandalone(t, instance, completedCHI())
 	state := rolloutState(t, c)
@@ -128,16 +128,16 @@ func TestRolloutAppliesNewCluster(t *testing.T) {
 func TestRolloutInputsChangeForActiveRestore(t *testing.T) {
 	instance, credentials := backupTestInstance()
 	source := backupTestBackup("source", instance.Name)
-	source.Status.State = backupv1alpha1.BackupStateSucceeded
+	source.Status.State = backupv1.BackupStateSucceeded
 	source.Status.Path = "backups/source"
-	restore := &backupv1alpha1.Restore{
+	restore := &backupv1.Restore{
 		ObjectMeta: metav1.ObjectMeta{Name: "restore", Namespace: instance.Namespace},
-		Spec: backupv1alpha1.RestoreSpec{
-			InstanceRef: commonv1alpha1.ObjectRef{Name: instance.Name},
-			DataSource: backupv1alpha1.DataSource{
-				Type: backupv1alpha1.DataSourceTypeBackup,
-				Backup: &backupv1alpha1.DataSourceBackup{
-					BackupRef: commonv1alpha1.ObjectRef{Name: source.Name},
+		Spec: backupv1.RestoreSpec{
+			InstanceRef: commonv1.ObjectRef{Name: instance.Name},
+			DataSource: backupv1.DataSource{
+				Type: backupv1.DataSourceTypeBackup,
+				Backup: &backupv1.DataSourceBackup{
+					BackupRef: commonv1.ObjectRef{Name: source.Name},
 				},
 			},
 		},
@@ -192,7 +192,7 @@ func TestRolloutHoldsProviderInitiatedChange(t *testing.T) {
 func TestRolloutAppliesProviderChangeWithinTolerance(t *testing.T) {
 	instance := newTestInstance("db", "ns", "")
 	state := providerChanged(recordedState(t, instance))
-	instance.Spec.Maintenance = &corev1alpha1.MaintenanceSpec{AutoApproveUpTo: controller.MaintenanceRollingRestart}
+	instance.Spec.Maintenance = &oecorev1.MaintenanceSpec{AutoApproveUpTo: controller.MaintenanceRollingRestart}
 
 	applied, c := syncStandalone(t, instance, completedCHI(), state)
 
@@ -207,7 +207,7 @@ func TestRolloutAppliesApprovedProviderChange(t *testing.T) {
 	_, held := syncStandalone(t, instance, completedCHI(), state)
 	require.Len(t, held.GetPendingMaintenance(), 1)
 
-	instance.Spec.Maintenance = &corev1alpha1.MaintenanceSpec{Approved: held.GetPendingMaintenance()[0].ApprovalToken}
+	instance.Spec.Maintenance = &oecorev1.MaintenanceSpec{Approved: held.GetPendingMaintenance()[0].ApprovalToken}
 	applied, c := syncStandalone(t, instance, completedCHI(), state)
 
 	assert.Len(t, applied, 1)
@@ -231,7 +231,7 @@ func TestRolloutIgnoresMaintenanceOnlyEdits(t *testing.T) {
 	state := providerChanged(recordedState(t, instance))
 
 	// Changing only the maintenance tolerance is not a change to the cluster.
-	instance.Spec.Maintenance = &corev1alpha1.MaintenanceSpec{AutoApproveUpTo: controller.MaintenanceNonDisruptive}
+	instance.Spec.Maintenance = &oecorev1.MaintenanceSpec{AutoApproveUpTo: controller.MaintenanceNonDisruptive}
 	applied, c := syncStandalone(t, instance, completedCHI(), state)
 
 	assert.Empty(t, applied)
@@ -266,7 +266,7 @@ func completedCHK() *chkv1.ClickHouseKeeperInstallation {
 	return chk
 }
 
-func syncReplicated(t *testing.T, instance *corev1alpha1.Instance, live ...client.Object) ([]string, *controller.Context) {
+func syncReplicated(t *testing.T, instance *oecorev1.Instance, live ...client.Object) ([]string, *controller.Context) {
 	t.Helper()
 	var kinds []string
 	c := newInterceptedTestContext(t, captureAppliedKinds(t, &kinds), instance, withCredentials(live)...)
@@ -293,7 +293,7 @@ func TestRolloutReplicatedHeldAsOneAction(t *testing.T) {
 	assert.Empty(t, kinds, "neither Keeper nor ClickHouse may roll before approval")
 	assert.Len(t, c.GetPendingMaintenance(), 1, "Keeper and ClickHouse are one held action")
 
-	instance.Spec.Maintenance = &corev1alpha1.MaintenanceSpec{Approved: c.GetPendingMaintenance()[0].ApprovalToken}
+	instance.Spec.Maintenance = &oecorev1.MaintenanceSpec{Approved: c.GetPendingMaintenance()[0].ApprovalToken}
 	kinds, c = syncReplicated(t, instance, completedCHK(), completedCHI(), state)
 	assert.Equal(t, []string{"ClickHouseKeeperInstallation", "ClickHouseInstallation"}, kinds)
 	assert.Empty(t, c.GetPendingMaintenance())
@@ -314,7 +314,7 @@ func TestRolloutHoldWhileOperatorBusy(t *testing.T) {
 	assert.Empty(t, applied)
 	require.Len(t, c.GetPendingMaintenance(), 1)
 
-	instance.Spec.Maintenance = &corev1alpha1.MaintenanceSpec{Approved: c.GetPendingMaintenance()[0].ApprovalToken}
+	instance.Spec.Maintenance = &oecorev1.MaintenanceSpec{Approved: c.GetPendingMaintenance()[0].ApprovalToken}
 	c = newInterceptedTestContext(t, captureCHIApply(t, &applied), instance, withCredentials([]client.Object{rolling, state})...)
 	require.NoError(t, New().Sync(c))
 	assert.Len(t, applied, 1)
@@ -331,13 +331,13 @@ func TestCleanupRemovesRolloutState(t *testing.T) {
 
 // prepared returns the copy of stored the runtime hands Sync: component
 // versions filled in from the version bundle.
-func prepared(stored *corev1alpha1.Instance, engineVersion string) *corev1alpha1.Instance {
-	return withEngine(stored, func(e *corev1alpha1.ComponentSpec) { e.Version = engineVersion })
+func prepared(stored *oecorev1.Instance, engineVersion string) *oecorev1.Instance {
+	return withEngine(stored, func(e *oecorev1.ComponentSpec) { e.Version = engineVersion })
 }
 
 // syncPrepared runs Sync on the prepared copy of stored, with stored in the
 // API, and returns the CHIs applied and the context.
-func syncPrepared(t *testing.T, stored, preparedIn *corev1alpha1.Instance, live ...client.Object) ([]*chiv1.ClickHouseInstallation, *controller.Context) {
+func syncPrepared(t *testing.T, stored, preparedIn *oecorev1.Instance, live ...client.Object) ([]*chiv1.ClickHouseInstallation, *controller.Context) {
 	t.Helper()
 	var applied []*chiv1.ClickHouseInstallation
 	base := newInterceptedTestContext(t, captureCHIApply(t, &applied), stored, withCredentials(live)...)
@@ -382,7 +382,7 @@ func TestRolloutHoldsChangeOnLegacyRecord(t *testing.T) {
 	assert.Empty(t, applied)
 	require.Len(t, c.GetPendingMaintenance(), 1)
 
-	instance.Spec.Maintenance = &corev1alpha1.MaintenanceSpec{Approved: c.GetPendingMaintenance()[0].ApprovalToken}
+	instance.Spec.Maintenance = &oecorev1.MaintenanceSpec{Approved: c.GetPendingMaintenance()[0].ApprovalToken}
 	applied, c = syncStandalone(t, instance, completedCHI(), legacy)
 	assert.Len(t, applied, 1)
 	state := rolloutState(t, c)
@@ -453,7 +453,7 @@ func TestRolloutStampsNewTaskIDWhenGoingBack(t *testing.T) {
 	first := newTestInstance("db", "ns", "")
 	second := newTestInstance("db", "ns", `{"configuration":"max_concurrent_queries: 150"}`)
 	live := completedCHI()
-	apply := func(instance, previous *corev1alpha1.Instance) string {
+	apply := func(instance, previous *oecorev1.Instance) string {
 		applied, _ := syncStandalone(t, instance, live, recordedState(t, previous))
 		require.Len(t, applied, 1)
 		live = completedCHI()

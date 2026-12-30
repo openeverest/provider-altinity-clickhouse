@@ -41,8 +41,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
 	s3class "github.com/openeverest/openeverest/backupstorageclasses/v2/s3"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
@@ -72,36 +72,36 @@ var (
 // +kubebuilder:rbac:groups=clickhouse.altinity.com,resources=clickhousebackups/status;clickhouserestores/status,verbs=get
 // +kubebuilder:rbac:groups=clickhouse.altinity.com,resources=clickhousebackups/finalizers;clickhouserestores/finalizers,verbs=update
 
-func (p *Provider) SyncBackup(c *controller.Context, backup *backupv1alpha1.Backup) (controller.BackupExecutionStatus, error) {
+func (p *Provider) SyncBackup(c *controller.Context, backup *backupv1.Backup) (controller.BackupExecutionStatus, error) {
 	if backup.Status.Path == "" {
-		return controller.BackupExecutionStatus{State: backupv1alpha1.BackupStatePending, Message: "Waiting for the backup path"}, nil
+		return controller.BackupExecutionStatus{State: backupv1.BackupStatePending, Message: "Waiting for the backup path"}, nil
 	}
 	// Only a Backup that has not started is checked. One that was refused stays
 	// so: the runtime syncs it again after a restart, when the table may be gone.
 	if backup.Status.OperatorBackupRef == nil {
-		if backup.Status.State == backupv1alpha1.BackupStateFailed {
+		if backup.Status.State == backupv1.BackupStateFailed {
 			return controller.BackupExecutionStatus{
-				State: backupv1alpha1.BackupStateFailed, Message: backup.Status.Message,
+				State: backupv1.BackupStateFailed, Message: backup.Status.Message,
 			}, nil
 		}
 		if ready, err := backupUserReady(c); err != nil {
 			return controller.BackupExecutionStatus{}, err
 		} else if !ready {
 			return controller.BackupExecutionStatus{
-				State: backupv1alpha1.BackupStatePending, Message: "Waiting for the ClickHouse user of the backup sidecars",
+				State: backupv1.BackupStatePending, Message: "Waiting for the ClickHouse user of the backup sidecars",
 			}, nil
 		}
 		incomplete, err := p.checkBackupComplete(c, backup)
 		if err != nil {
 			return controller.BackupExecutionStatus{
-				State: backupv1alpha1.BackupStatePending,
+				State: backupv1.BackupStatePending,
 				Message: fmt.Sprintf("Waiting to check ClickHouse for non-replicated tables, which "+
 					"spec.parameters.allowNonReplicatedTables skips: %v", err),
 			}, nil
 		}
 		if incomplete != "" {
 			return controller.BackupExecutionStatus{
-				State: backupv1alpha1.BackupStateFailed, Message: "Not started: " + incomplete,
+				State: backupv1.BackupStateFailed, Message: "Not started: " + incomplete,
 			}, nil
 		}
 	}
@@ -125,7 +125,7 @@ func (p *Provider) SyncBackup(c *controller.Context, backup *backupv1alpha1.Back
 	return out, nil
 }
 
-func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Restore) (controller.RestoreExecutionStatus, error) {
+func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1.Restore) (controller.RestoreExecutionStatus, error) {
 	// Once started, a restore only follows the operator: when it is over, the
 	// sidecars are back on the storage path of the Instance, and its source
 	// may be gone.
@@ -136,7 +136,7 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 		} else if found {
 			return mapRestoreStatus(started.Status.OperationStatus), nil
 		}
-		if state := restore.Status.State; state == backupv1alpha1.RestoreStateSucceeded || state == backupv1alpha1.RestoreStateFailed {
+		if state := restore.Status.State; state == backupv1.RestoreStateSucceeded || state == backupv1.RestoreStateFailed {
 			return controller.RestoreExecutionStatus{State: state}, nil
 		}
 	}
@@ -146,23 +146,23 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 	}
 	if source == nil {
 		return controller.RestoreExecutionStatus{
-			State: backupv1alpha1.RestoreStatePending, Message: "Waiting for the source Backup",
+			State: backupv1.RestoreStatePending, Message: "Waiting for the source Backup",
 		}, nil
 	}
 	switch source.Status.State {
-	case backupv1alpha1.BackupStateFailed, backupv1alpha1.BackupStateError:
+	case backupv1.BackupStateFailed, backupv1.BackupStateError:
 		return controller.RestoreExecutionStatus{
-			State: backupv1alpha1.RestoreStateFailed, Message: fmt.Sprintf("Source Backup %q failed", source.Name),
+			State: backupv1.RestoreStateFailed, Message: fmt.Sprintf("Source Backup %q failed", source.Name),
 		}, nil
-	case backupv1alpha1.BackupStateSucceeded:
+	case backupv1.BackupStateSucceeded:
 	default:
 		return controller.RestoreExecutionStatus{
-			State: backupv1alpha1.RestoreStatePending, Message: fmt.Sprintf("Waiting for Backup %q to succeed", source.Name),
+			State: backupv1.RestoreStatePending, Message: fmt.Sprintf("Waiting for Backup %q to succeed", source.Name),
 		}, nil
 	}
 	if origin := source.Spec.Origin.InstanceRef; origin == nil || origin.Name != c.Name() {
 		return controller.RestoreExecutionStatus{
-			State:   backupv1alpha1.RestoreStateFailed,
+			State:   backupv1.RestoreStateFailed,
 			Message: "Cross-Instance restore is not supported by the bundled Altinity 0.28 cluster-wide backup cache",
 		}, nil
 	}
@@ -173,14 +173,14 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 	}
 	if desired == nil || desired.Restore == nil || desired.Restore.Name != restore.Name {
 		return controller.RestoreExecutionStatus{
-			State: backupv1alpha1.RestoreStatePending, Message: "Waiting for the target backup storage path",
+			State: backupv1.RestoreStatePending, Message: "Waiting for the target backup storage path",
 		}, nil
 	}
 	chi := &chiv1.ClickHouseInstallation{}
 	if err := c.Get(chi, c.Name()); err != nil {
 		if apierrors.IsNotFound(err) {
 			return controller.RestoreExecutionStatus{
-				State: backupv1alpha1.RestoreStatePending, Message: "Waiting for ClickHouseInstallation",
+				State: backupv1.RestoreStatePending, Message: "Waiting for ClickHouseInstallation",
 			}, nil
 		}
 		return controller.RestoreExecutionStatus{}, fmt.Errorf("get ClickHouseInstallation: %w", err)
@@ -188,7 +188,7 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 	if chi.Spec.Backup == nil || chi.Spec.Backup.GetStorageConfigSecretName() != desired.SecretName ||
 		!chiInstallation(chi).rolledOut() {
 		return controller.RestoreExecutionStatus{
-			State: backupv1alpha1.RestoreStatePending, Message: "Waiting for the ClickHouse backup sidecars to use the source path",
+			State: backupv1.RestoreStatePending, Message: "Waiting for the ClickHouse backup sidecars to use the source path",
 		}, nil
 	}
 	applied, err := backupStorageConfigApplied(c, desired)
@@ -197,7 +197,7 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 	}
 	if !applied {
 		return controller.RestoreExecutionStatus{
-			State: backupv1alpha1.RestoreStatePending, Message: "Waiting for the ClickHouse backup sidecars to load the source path",
+			State: backupv1.RestoreStatePending, Message: "Waiting for the ClickHouse backup sidecars to load the source path",
 		}, nil
 	}
 	ready, err := backupConfigPropagationReady(c, restore)
@@ -206,7 +206,7 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 	}
 	if !ready {
 		return controller.RestoreExecutionStatus{
-			State: backupv1alpha1.RestoreStatePending, Message: "Waiting for the backup manager cache to load the source path",
+			State: backupv1.RestoreStatePending, Message: "Waiting for the backup manager cache to load the source path",
 		}, nil
 	}
 
@@ -214,7 +214,7 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 		return controller.RestoreExecutionStatus{}, err
 	} else if !ready {
 		return controller.RestoreExecutionStatus{
-			State: backupv1alpha1.RestoreStatePending, Message: "Waiting for the ClickHouse user of the backup sidecars",
+			State: backupv1.RestoreStatePending, Message: "Waiting for the ClickHouse user of the backup sidecars",
 		}, nil
 	}
 
@@ -239,7 +239,7 @@ func (p *Provider) SyncRestore(c *controller.Context, restore *backupv1alpha1.Re
 	return out, nil
 }
 
-func backupConfigPropagationReady(c *controller.Context, restore *backupv1alpha1.Restore) (bool, error) {
+func backupConfigPropagationReady(c *controller.Context, restore *backupv1.Restore) (bool, error) {
 	const annotation = "backup.openeverest.io/config-applied-at"
 	now := time.Now().UTC()
 	value := restore.Annotations[annotation]
@@ -257,7 +257,7 @@ func backupConfigPropagationReady(c *controller.Context, restore *backupv1alpha1
 	return false, nil
 }
 
-func (p *Provider) CleanupBackup(c *controller.Context, backup *backupv1alpha1.Backup) (bool, error) {
+func (p *Provider) CleanupBackup(c *controller.Context, backup *backupv1.Backup) (bool, error) {
 	operatorBackup := &chiv1.ClickHouseBackup{}
 	if err := c.Get(operatorBackup, backup.Name); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -275,7 +275,7 @@ func (p *Provider) CleanupBackup(c *controller.Context, backup *backupv1alpha1.B
 	return deleteOperatorObject(c, operatorBackup)
 }
 
-func (p *Provider) CleanupRestore(c *controller.Context, restore *backupv1alpha1.Restore) (bool, error) {
+func (p *Provider) CleanupRestore(c *controller.Context, restore *backupv1.Restore) (bool, error) {
 	operatorRestore := &chiv1.ClickHouseRestore{}
 	if err := c.Get(operatorRestore, restore.Name); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -302,13 +302,13 @@ func mapBackupStatus(status chiv1.OperationStatus) controller.BackupExecutionSta
 	}
 	switch status.Phase {
 	case chiv1.OperationPhaseCompleted:
-		out.State = backupv1alpha1.BackupStateSucceeded
+		out.State = backupv1.BackupStateSucceeded
 	case chiv1.OperationPhaseFailed, chiv1.OperationPhaseAborted:
-		out.State = backupv1alpha1.BackupStateFailed
+		out.State = backupv1.BackupStateFailed
 	case chiv1.OperationPhaseRunning:
-		out.State = backupv1alpha1.BackupStateRunning
+		out.State = backupv1.BackupStateRunning
 	default:
-		out.State = backupv1alpha1.BackupStatePending
+		out.State = backupv1.BackupStatePending
 	}
 	return out
 }
@@ -320,13 +320,13 @@ func mapRestoreStatus(status chiv1.OperationStatus) controller.RestoreExecutionS
 	}
 	switch status.Phase {
 	case chiv1.OperationPhaseCompleted:
-		out.State = backupv1alpha1.RestoreStateSucceeded
+		out.State = backupv1.RestoreStateSucceeded
 	case chiv1.OperationPhaseFailed, chiv1.OperationPhaseAborted:
-		out.State = backupv1alpha1.RestoreStateFailed
+		out.State = backupv1.RestoreStateFailed
 	case chiv1.OperationPhaseRunning:
-		out.State = backupv1alpha1.RestoreStateRunning
+		out.State = backupv1.RestoreStateRunning
 	default:
-		out.State = backupv1alpha1.RestoreStatePending
+		out.State = backupv1.RestoreStatePending
 	}
 	return out
 }
@@ -362,18 +362,18 @@ func backupSize(backups []chiv1.StoredBackup) *resource.Quantity {
 	return resource.NewQuantity(size, resource.BinarySI)
 }
 
-func backupRef(kind, name string) *commonv1alpha1.TypedObjectRef {
-	return &commonv1alpha1.TypedObjectRef{
+func backupRef(kind, name string) *commonv1.TypedObjectRef {
+	return &commonv1.TypedObjectRef{
 		Group: chiv1.SchemeGroupVersion.Group, Kind: kind, Name: name,
 	}
 }
 
-func restoreSourceBackup(c *controller.Context, restore *backupv1alpha1.Restore) (*backupv1alpha1.Backup, error) {
-	if restore.Spec.DataSource.Type != backupv1alpha1.DataSourceTypeBackup ||
+func restoreSourceBackup(c *controller.Context, restore *backupv1.Restore) (*backupv1.Backup, error) {
+	if restore.Spec.DataSource.Type != backupv1.DataSourceTypeBackup ||
 		restore.Spec.DataSource.Backup == nil {
 		return nil, fmt.Errorf("only Backup data sources are supported")
 	}
-	backup := &backupv1alpha1.Backup{}
+	backup := &backupv1.Backup{}
 	err := c.Get(backup, restore.Spec.DataSource.Backup.BackupRef.Name)
 	if apierrors.IsNotFound(err) {
 		return nil, nil
@@ -384,7 +384,7 @@ func restoreSourceBackup(c *controller.Context, restore *backupv1alpha1.Restore)
 	return backup, nil
 }
 
-func engineBackupName(backup *backupv1alpha1.Backup) string {
+func engineBackupName(backup *backupv1.Backup) string {
 	if backup.UID == "" {
 		return backup.Name
 	}
@@ -401,7 +401,7 @@ func (p *Provider) RestoreWatches() []controller.WatchConfig {
 }
 
 func enqueueRestoreInstance(_ context.Context, obj client.Object) []reconcile.Request {
-	restore, ok := obj.(*backupv1alpha1.Restore)
+	restore, ok := obj.(*backupv1.Restore)
 	if !ok || restore.Spec.InstanceRef.Name == "" {
 		return nil
 	}
@@ -425,7 +425,7 @@ func enqueueBackupOperatorCredentialsInstance(_ context.Context, obj client.Obje
 	}}}
 }
 
-func (p *Provider) deleteRemoteBackup(c *controller.Context, backup *backupv1alpha1.Backup, name string) (bool, error) {
+func (p *Provider) deleteRemoteBackup(c *controller.Context, backup *backupv1.Backup, name string) (bool, error) {
 	if p.backupDataDeleter != nil {
 		return p.backupDataDeleter(c, backup)
 	}

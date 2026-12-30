@@ -1,7 +1,7 @@
 # Two shards of one replica: scale-out without replication, the smallest
 # sharded cluster. The CI cluster is a single node: request less than the
 # limits.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: itest-ch-sharding

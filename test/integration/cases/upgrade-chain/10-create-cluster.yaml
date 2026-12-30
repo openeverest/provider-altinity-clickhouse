@@ -1,5 +1,5 @@
 # On the oldest bundle; the CI cluster is small: request less than the limits.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: itest-ch-chain
@@ -33,7 +33,7 @@ spec:
         size: 5Gi
 ---
 # The bundle that is not on the way from the oldest to the newest.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: itest-ch-chain-255

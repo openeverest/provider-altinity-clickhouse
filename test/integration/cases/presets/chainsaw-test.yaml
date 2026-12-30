@@ -28,7 +28,7 @@ spec:
               for preset in clickhouse-standalone clickhouse-replicated clickhouse-production; do
                 kubectl get clusterinstancepreset "$preset" -o json \
                   | jq --arg p "$preset" '{
-                      apiVersion: "core.openeverest.io/v1alpha1",
+                      apiVersion: "core.openeverest.io/v1",
                       kind: "Instance",
                       metadata: {name: ("itest-" + $p), namespace: "default"},
                       spec: .spec
@@ -42,7 +42,7 @@ spec:
               set -eu
               kubectl get clusterinstancepreset clickhouse-standalone -o json \
                 | jq '{
-                    apiVersion: "core.openeverest.io/v1alpha1",
+                    apiVersion: "core.openeverest.io/v1",
                     kind: "Instance",
                     metadata: {
                       name: "itest-ch-preset",

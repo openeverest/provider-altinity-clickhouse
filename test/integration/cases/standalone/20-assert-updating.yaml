@@ -1,6 +1,6 @@
 # A change to a running cluster leaves it Provisioned, and not Ready until
 # the pod has rolled.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: itest-ch-standalone

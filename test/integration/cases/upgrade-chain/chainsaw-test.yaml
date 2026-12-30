@@ -27,7 +27,7 @@ spec:
             file: 10-create-cluster.yaml
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: itest-ch-chain
@@ -36,7 +36,7 @@ spec:
                 (conditions[?type == 'Ready'].status | [0]): "True"
         - assert:
             resource:
-              apiVersion: core.openeverest.io/v1alpha1
+              apiVersion: core.openeverest.io/v1
               kind: Instance
               metadata:
                 name: itest-ch-chain-255

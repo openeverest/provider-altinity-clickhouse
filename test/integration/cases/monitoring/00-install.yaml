@@ -1,6 +1,6 @@
 # A minimal metrics class, under a test-local name: it stands in for a
 # monitoring extension such as monitoring-prometheus.
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringClass
 metadata:
   name: metrics-it
@@ -12,7 +12,7 @@ spec:
   authModes:
     - name: Anonymous
 ---
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringDestination
 metadata:
   name: metrics-it

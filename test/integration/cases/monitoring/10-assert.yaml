@@ -13,7 +13,7 @@ status:
   status: Completed
 ---
 # Core creates the binding; no extension runs here, so it stays unconfigured.
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringBinding
 metadata:
   namespace: default
@@ -30,7 +30,7 @@ status:
   (conditions[?type == 'Accepted'].status | [0]): "True"
 ---
 # The provider publishes the engine's native endpoint for the extension.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: itest-ch-monitoring

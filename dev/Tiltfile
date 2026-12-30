@@ -51,7 +51,7 @@ cert_manager_namespace = os.getenv('CERT_MANAGER_NAMESPACE', 'cert-manager')
 # requires. Keep it an exact version. Left empty, Helm skips the v2
 # pre-releases and installs v1, whose CRDs a v2 provider cannot use. A range
 # such as `>=2.0.0-0 <3.0.0` picks the wrong one: SemVer sorts pre-release
-# labels alphabetically, so 2.0.0-dev.4 ranks above 2.0.0-alpha.2. Move this
+# labels alphabetically, so 2.0.0-dev.4 ranks above 2.0.0-rc.1. Move this
 # together with the core version in go.mod.
 #
 # While go.mod requires a commit of core main whose contract has changed since
@@ -59,11 +59,15 @@ cert_manager_namespace = os.getenv('CERT_MANAGER_NAMESPACE', 'cert-manager')
 # 2.0.0-alpha.2.next), no released core serves this provider: the chart
 # refuses to install on it, and the provider would stay unready. Run core main
 # instead, with OPENEVEREST_CHART_DIR and OPENEVEREST_IMAGE (see dev/README.md).
-openeverest_version = os.getenv('OPENEVEREST_VERSION', '2.0.0-alpha.2')
+openeverest_version = os.getenv('OPENEVEREST_VERSION', '2.0.0-rc.1')
 
-# Helm repository that hosts the OpenEverest core chart.
+# Helm repository that hosts the OpenEverest core chart `openeverest`: an OCI
+# registry (oci://...) or a classic Helm repository. Since 2.0.0-rc.1 core
+# publishes its chart from openeverest/openeverest, to oci://ghcr.io/openeverest/charts
+# and https://openeverest.io/openeverest; openeverest.github.io/helm-charts
+# stops at 2.0.0-alpha.2.
 openeverest_helm_repo = os.getenv(
-    'OPENEVEREST_HELM_REPO', 'https://openeverest.github.io/helm-charts/')
+    'OPENEVEREST_HELM_REPO', 'oci://ghcr.io/openeverest/charts')
 
 # Local OpenEverest core chart to install instead of the released one, e.g.
 # the charts/everest directory of an openeverest/helm-charts checkout; a
@@ -119,8 +123,13 @@ load('ext://restart_process', 'docker_build_with_restart')
 # Installed with a real `helm upgrade --install` (via the helm_resource
 # extension) so that the core CRDs bundled in the chart are applied correctly.
 if install_openeverest:
-    core_chart = 'openeverest-repo/openeverest'
-    core_deps = ['openeverest-repo']
+    oci_repo = openeverest_helm_repo.startswith('oci://')
+    if oci_repo:
+        core_chart = openeverest_helm_repo.rstrip('/') + '/openeverest'
+        core_deps = []
+    else:
+        core_chart = 'openeverest-repo/openeverest'
+        core_deps = ['openeverest-repo']
     if openeverest_chart_dir:
         # Relative to the repository root, like the rest of the dev commands.
         core_chart = openeverest_chart_dir
@@ -131,7 +140,7 @@ if install_openeverest:
         core_chart = os.path.realpath(core_chart)
         core_deps = []
         print('Using OpenEverest core chart dir: {0}'.format(core_chart))
-    else:
+    elif not oci_repo:
         helm_repo(
             'openeverest-repo',
             openeverest_helm_repo,
@@ -142,11 +151,9 @@ if install_openeverest:
         '--create-namespace',
         '--set', 'server.initialAdminPassword={0}'.format(ui_admin_password),
         '--set', 'telemetry=false',
-        '--set', 'upgrade.preflightChecks=false',
-        # Keep the dev install lean: skip the monitoring stack.
-        '--set', 'kube-state-metrics.enabled=false',
-        '--set', 'monitoring.enabled=false',
-        '--set', 'createMonitoringResources=false',
+        # Keep the dev install lean: skip the Plugin Hub. The chart validates
+        # its values, so only set values its values.schema.json declares.
+        '--set', 'plugins.hub.enabled=false',
     ]
     if openeverest_version and not openeverest_chart_dir:
         core_flags = core_flags + ['--version', openeverest_version]

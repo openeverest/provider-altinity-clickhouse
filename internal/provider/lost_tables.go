@@ -34,7 +34,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
@@ -137,7 +137,7 @@ func (l *lostTables) report(c *controller.Context, status controller.Status) con
 	}
 
 	// After a restart of the provider, the Instance says what it had found.
-	healthy := meta.FindStatusCondition(c.Instance().Status.Conditions, corev1alpha1.ConditionEngineHealthy)
+	healthy := meta.FindStatusCondition(c.Instance().Status.Conditions, oecorev1.ConditionEngineHealthy)
 	reported := healthy != nil && healthy.Reason == reasonReplicaLostTables
 	var lost []string
 	for _, replica := range slices.Sorted(maps.Keys(seen.since)) {

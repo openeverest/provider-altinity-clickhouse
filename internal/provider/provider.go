@@ -44,9 +44,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/yaml"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
 	"github.com/openeverest/openeverest/api/v2/contract"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/definition"
@@ -61,7 +61,7 @@ var _ controller.ProviderInterface = (*Provider)(nil)
 // Provider implements controller.ProviderInterface for ClickHouse via the Altinity operator.
 type Provider struct {
 	controller.BaseProvider
-	backupDataDeleter func(*controller.Context, *backupv1alpha1.Backup) (bool, error)
+	backupDataDeleter func(*controller.Context, *backupv1.Backup) (bool, error)
 	// unreplicatedTables replaces the query of the running cluster in tests.
 	unreplicatedTables func(*controller.Context) ([]string, error)
 	lostTables         *lostTables
@@ -77,7 +77,7 @@ func New() *Provider {
 			SchemeFuncs: []func(*runtime.Scheme) error{
 				chiv1.AddToScheme,
 				chkv1.AddToScheme,
-				backupv1alpha1.AddToScheme,
+				backupv1.AddToScheme,
 				cmapi.AddToScheme,
 				networkingv1.AddToScheme,
 				storagev1.AddToScheme,
@@ -113,7 +113,7 @@ func New() *Provider {
 				// keepNewVolumes.
 				controller.WatchExternal(&corev1.PersistentVolumeClaim{},
 					lost.requeueWith(handler.EnqueueRequestsFromMapFunc(instanceForNewVolume)), created()),
-				controller.WatchExternal(&backupv1alpha1.Restore{},
+				controller.WatchExternal(&backupv1.Restore{},
 					handler.EnqueueRequestsFromMapFunc(enqueueRestoreInstance)),
 			},
 		},
@@ -775,7 +775,7 @@ func keeperCRName(instanceName string) string {
 //
 // tlsMode selects the ports: plaintext without TLS, plaintext and secure with
 // preferTLS, and only the secure ones with requireTLS.
-func configureExpose(spec *chiv1.ChiSpec, service *corev1alpha1.Service, tlsMode definition.TLSMode) {
+func configureExpose(spec *chiv1.ChiSpec, service *oecorev1.Service, tlsMode definition.TLSMode) {
 	exposed := service != nil && service.Type != ""
 	if !exposed && tlsMode == definition.TLSModeDisabled {
 		return
@@ -848,7 +848,7 @@ func configureExpose(spec *chiv1.ChiSpec, service *corev1alpha1.Service, tlsMode
 
 // resolveImage returns the container image for a component (see
 // componentImage).
-func resolveImage(c *controller.Context, name string, component corev1alpha1.ComponentSpec) (string, error) {
+func resolveImage(c *controller.Context, name string, component oecorev1.ComponentSpec) (string, error) {
 	if component.Image != "" {
 		return component.Image, nil
 	}
@@ -865,10 +865,10 @@ func resolveImage(c *controller.Context, name string, component corev1alpha1.Com
 // components present in spec.components, and only after Validate), else the
 // type's default.
 func componentImage(
-	spec *corev1alpha1.ProviderSpec,
-	instance *corev1alpha1.Instance,
+	spec *oecorev1.ProviderSpec,
+	instance *oecorev1.Instance,
 	name string,
-	component corev1alpha1.ComponentSpec,
+	component oecorev1.ComponentSpec,
 ) (string, error) {
 	if component.Image != "" {
 		return component.Image, nil
@@ -894,12 +894,12 @@ func componentImage(
 
 // resolveResources returns the engine's CPU and memory requirements,
 // defaulting to 1 CPU and 4Gi (see resourceRequirements).
-func resolveResources(engine corev1alpha1.ComponentSpec) corev1.ResourceRequirements {
+func resolveResources(engine oecorev1.ComponentSpec) corev1.ResourceRequirements {
 	return resourceRequirements(engine.Resources, resource.MustParse("1"), resource.MustParse("4Gi"))
 }
 
 // resolveStorage returns the storage size and optional storage class.
-func resolveStorage(engine corev1alpha1.ComponentSpec) (size resource.Quantity, storageClass *string) {
+func resolveStorage(engine oecorev1.ComponentSpec) (size resource.Quantity, storageClass *string) {
 	size = resource.MustParse("25Gi")
 	if engine.Storage == nil {
 		return
@@ -913,7 +913,7 @@ func resolveStorage(engine corev1alpha1.ComponentSpec) (size resource.Quantity, 
 
 // resolveKeeperResources returns the Keeper CPU and memory requirements,
 // defaulting to the small footprint Keeper needs (see resourceRequirements).
-func resolveKeeperResources(keeper corev1alpha1.ComponentSpec) corev1.ResourceRequirements {
+func resolveKeeperResources(keeper oecorev1.ComponentSpec) corev1.ResourceRequirements {
 	return resourceRequirements(keeper.Resources,
 		resource.MustParse(common.KeeperDefaultCPU), resource.MustParse(common.KeeperDefaultMemory))
 }
@@ -955,7 +955,7 @@ func resourceRequirements(declared *corev1.ResourceRequirements, cpu, memory res
 // unset class keeps the one the deployed Keeper uses — volumes cannot move to
 // another class, and Keepers created before the keeper component existed
 // always used the cluster default — and otherwise follows the engine's.
-func resolveKeeperStorage(c *controller.Context, keeper corev1alpha1.ComponentSpec) (resource.Quantity, *string, error) {
+func resolveKeeperStorage(c *controller.Context, keeper oecorev1.ComponentSpec) (resource.Quantity, *string, error) {
 	size := resource.MustParse(common.KeeperDefaultStorage)
 	if keeper.Storage != nil && !keeper.Storage.Size.IsZero() {
 		size = keeper.Storage.Size.DeepCopy()
@@ -1031,7 +1031,7 @@ func metricsSettings(settings *chiv1.Settings) *chiv1.Settings {
 // resolveEngineSettings builds the ClickHouse server settings rendered into
 // config.d. It always enables the native Prometheus endpoint and layers the
 // user-supplied configuration on top (user values win on conflict).
-func resolveEngineSettings(c *controller.Context, engine corev1alpha1.ComponentSpec) (*chiv1.Settings, error) {
+func resolveEngineSettings(c *controller.Context, engine oecorev1.ComponentSpec) (*chiv1.Settings, error) {
 	var params components.ClickHouseParameters
 	_ = c.TryDecodeComponentParameters(engine, &params)
 

@@ -1,5 +1,5 @@
 # Reported on the Instance, naming what the certificate misses.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: itest-ch-external-only

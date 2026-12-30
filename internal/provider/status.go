@@ -38,7 +38,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/openeverest/openeverest/api/v2/contract"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
@@ -254,7 +254,7 @@ func observe(o observation) controller.Status {
 	status.Converged = status.Message == ""
 
 	if message, rolling := imageRollout(o); rolling && !status.Converged {
-		status = status.WithOperation(corev1alpha1.ConditionUpgrading, reasonRollingOutImage, message)
+		status = status.WithOperation(oecorev1.ConditionUpgrading, reasonRollingOutImage, message)
 	}
 	return status
 }
@@ -476,7 +476,7 @@ func (i installation) reportProblems(status controller.Status) controller.Status
 		// Only a change of the spec makes the operator try again.
 		return status.WithTerminalProblem(reason, message)
 	default:
-		return status.WithProblem(cmp.Or(reason, corev1alpha1.ReasonEngineError), message)
+		return status.WithProblem(cmp.Or(reason, oecorev1.ReasonEngineError), message)
 	}
 }
 

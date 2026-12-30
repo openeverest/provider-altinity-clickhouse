@@ -12,7 +12,7 @@ on:
           OpenEverest core chart version to install (pre-release tags are not
           picked up by Helm's "latest" resolution, so pin one explicitly).
         required: false
-        default: "2.0.0-alpha.2"
+        default: "2.0.0-rc.1"
   pull_request:
   push:
     branches: [main]
@@ -27,7 +27,7 @@ permissions:
 env:
   # The core release go.mod requires; keep it an exact version and move it
   # together with go.mod.
-  OPENEVEREST_VERSION: ${{ github.event.inputs.openeverest_version || '2.0.0-alpha.2' }}
+  OPENEVEREST_VERSION: ${{ github.event.inputs.openeverest_version || '2.0.0-rc.1' }}
   # While go.mod requires a commit of core main whose contract has changed
   # since the last release, no released core serves the provider: set this to
   # run core main instead of OPENEVEREST_VERSION, i.e. the

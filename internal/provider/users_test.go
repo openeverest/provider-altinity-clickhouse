@@ -27,8 +27,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
@@ -55,7 +55,7 @@ func credentialsSecret(instanceName string, data map[string]string) *corev1.Secr
 // named name, which has no UID.
 func instanceController(name string) metav1.OwnerReference {
 	return metav1.OwnerReference{
-		APIVersion: corev1alpha1.GroupVersion.String(), Kind: "Instance", Name: name, Controller: new(true),
+		APIVersion: oecorev1.GroupVersion.String(), Kind: "Instance", Name: name, Controller: new(true),
 	}
 }
 
@@ -67,9 +67,9 @@ func controlledMeta(name string) metav1.ObjectMeta {
 	}
 }
 
-func withUserSecretRef(instance *corev1alpha1.Instance, name string) *corev1alpha1.Instance {
+func withUserSecretRef(instance *oecorev1.Instance, name string) *oecorev1.Instance {
 	out := instance.DeepCopy()
-	out.Spec.UserSecretRef = &commonv1alpha1.SecretRef{Name: name}
+	out.Spec.UserSecretRef = &commonv1.SecretRef{Name: name}
 	return out
 }
 

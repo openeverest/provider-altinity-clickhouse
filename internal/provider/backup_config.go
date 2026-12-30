@@ -34,7 +34,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/yaml"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
 	"github.com/openeverest/openeverest/api/v2/contract"
 	s3class "github.com/openeverest/openeverest/backupstorageclasses/v2/s3"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
@@ -62,10 +62,10 @@ const (
 
 type backupStorageConfig struct {
 	SecretName string
-	Storage    *backupv1alpha1.BackupStorage
+	Storage    *backupv1.BackupStorage
 	StorageRef string
 	Path       string
-	Restore    *backupv1alpha1.Restore
+	Restore    *backupv1.Restore
 	Reason     string
 	Message    string
 }
@@ -122,7 +122,7 @@ func desiredBackupStorageConfig(c *controller.Context) (*backupStorageConfig, er
 	}, nil
 }
 
-func activeBackupRestore(c *controller.Context) (*backupv1alpha1.Restore, *backupv1alpha1.Backup, error) {
+func activeBackupRestore(c *controller.Context) (*backupv1.Restore, *backupv1.Backup, error) {
 	restores, err := c.RestoresForInstance()
 	if err != nil {
 		return nil, nil, err
@@ -136,10 +136,10 @@ func activeBackupRestore(c *controller.Context) (*backupv1alpha1.Restore, *backu
 			continue
 		}
 		ref := restore.Spec.DataSource.Backup
-		if restore.Spec.DataSource.Type != backupv1alpha1.DataSourceTypeBackup || ref == nil {
+		if restore.Spec.DataSource.Type != backupv1.DataSourceTypeBackup || ref == nil {
 			continue
 		}
-		source := &backupv1alpha1.Backup{}
+		source := &backupv1.Backup{}
 		if err := c.Get(source, ref.BackupRef.Name); err != nil {
 			if controller.IsNotFound(err) {
 				continue
@@ -160,11 +160,11 @@ func activeBackupRestore(c *controller.Context) (*backupv1alpha1.Restore, *backu
 // restoreFinished reports whether nothing runs for the restore any more.
 // Failed is final even when the operator started it; an Error after the start
 // is not, as the operator may still be restoring.
-func restoreFinished(restore *backupv1alpha1.Restore) bool {
+func restoreFinished(restore *backupv1.Restore) bool {
 	switch restore.Status.State {
-	case backupv1alpha1.RestoreStateSucceeded, backupv1alpha1.RestoreStateFailed:
+	case backupv1.RestoreStateSucceeded, backupv1.RestoreStateFailed:
 		return true
-	case backupv1alpha1.RestoreStateError:
+	case backupv1.RestoreStateError:
 		return restore.Status.OperatorRestoreRef == nil
 	default:
 		return false

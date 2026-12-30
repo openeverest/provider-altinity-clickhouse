@@ -29,8 +29,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/api/v2/backup/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 )
 
@@ -38,33 +38,33 @@ func TestSyncBackupRefusesIncompleteBackups(t *testing.T) {
 	replicated := newReplicatedTestInstance("")
 	for _, tc := range []struct {
 		name       string
-		instance   *corev1alpha1.Instance
+		instance   *oecorev1.Instance
 		params     string
 		tables     []string
 		err        error
-		wantState  backupv1alpha1.BackupState
+		wantState  backupv1.BackupState
 		wantIn     []string
 		wantBackup bool
 		adminUser  bool
 	}{
-		{name: "only replicated tables", instance: replicated, wantState: backupv1alpha1.BackupStatePending, wantBackup: true},
+		{name: "only replicated tables", instance: replicated, wantState: backupv1.BackupStatePending, wantBackup: true},
 		{name: "a local table", instance: replicated, tables: []string{"default.events"},
-			wantState: backupv1alpha1.BackupStateFailed, wantIn: []string{"default.events", "allowNonReplicatedTables"}},
+			wantState: backupv1.BackupStateFailed, wantIn: []string{"default.events", "allowNonReplicatedTables"}},
 		{name: "many local tables", instance: replicated, tables: []string{"d.a", "d.b", "d.c", "d.d", "d.e", "d.f", "d.g"},
-			wantState: backupv1alpha1.BackupStateFailed, wantIn: []string{"d.e and 2 more"}},
+			wantState: backupv1.BackupStateFailed, wantIn: []string{"d.e and 2 more"}},
 		{name: "a local table allowed", instance: replicated, params: `{"allowNonReplicatedTables":true}`,
-			tables: []string{"default.events"}, wantState: backupv1alpha1.BackupStatePending, wantBackup: true},
+			tables: []string{"default.events"}, wantState: backupv1.BackupStatePending, wantBackup: true},
 		{name: "a single replica holds everything", instance: newTestInstance("db", "ns", ""),
-			tables: []string{"default.events"}, wantState: backupv1alpha1.BackupStatePending, wantBackup: true},
+			tables: []string{"default.events"}, wantState: backupv1.BackupStatePending, wantBackup: true},
 		{name: "one replica per shard holds everything", instance: shardedInstance(2, 1),
-			tables: []string{"default.events"}, wantState: backupv1alpha1.BackupStatePending, wantBackup: true},
+			tables: []string{"default.events"}, wantState: backupv1.BackupStatePending, wantBackup: true},
 		{name: "sidecars still use the administrative user", instance: replicated, adminUser: true,
-			err: errors.New("authentication failed"), wantState: backupv1alpha1.BackupStatePending, wantBackup: true},
+			err: errors.New("authentication failed"), wantState: backupv1.BackupStatePending, wantBackup: true},
 		{name: "ClickHouse does not answer", instance: replicated, err: errors.New("connection refused"),
-			wantState: backupv1alpha1.BackupStatePending, wantIn: []string{"connection refused", "allowNonReplicatedTables"}},
+			wantState: backupv1.BackupStatePending, wantIn: []string{"connection refused", "allowNonReplicatedTables"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			backup := &backupv1alpha1.Backup{ObjectMeta: metav1.ObjectMeta{Name: "b", Namespace: "ns", UID: "uid"}}
+			backup := &backupv1.Backup{ObjectMeta: metav1.ObjectMeta{Name: "b", Namespace: "ns", UID: "uid"}}
 			backup.Status.Path = "ns/db"
 			if tc.params != "" {
 				backup.Spec.Parameters = &runtime.RawExtension{Raw: []byte(tc.params)}
@@ -93,9 +93,9 @@ func TestSyncBackupRefusesIncompleteBackups(t *testing.T) {
 // The runtime syncs a finished Backup again when the provider restarts: a
 // refused one must not start then because the table is gone.
 func TestSyncBackupKeepsRefusedBackupsFailed(t *testing.T) {
-	backup := &backupv1alpha1.Backup{ObjectMeta: metav1.ObjectMeta{Name: "b", Namespace: "ns", UID: "uid"}}
+	backup := &backupv1.Backup{ObjectMeta: metav1.ObjectMeta{Name: "b", Namespace: "ns", UID: "uid"}}
 	backup.Status.Path = "ns/db"
-	backup.Status.State = backupv1alpha1.BackupStateFailed
+	backup.Status.State = backupv1.BackupStateFailed
 	backup.Status.Message = "Not started: because"
 	generated, sidecar := backupTestSidecarSecrets("db")
 	c := newTestContext(t, newReplicatedTestInstance(""), backup, generated, sidecar)
@@ -104,7 +104,7 @@ func TestSyncBackupKeepsRefusedBackupsFailed(t *testing.T) {
 
 	status, err := p.SyncBackup(c, backup)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.BackupStateFailed, status.State)
+	assert.Equal(t, backupv1.BackupStateFailed, status.State)
 	assert.Equal(t, "Not started: because", status.Message)
 	assert.True(t, apierrors.IsNotFound(c.Get(&chiv1.ClickHouseBackup{}, "b")))
 }
@@ -112,7 +112,7 @@ func TestSyncBackupKeepsRefusedBackupsFailed(t *testing.T) {
 // A backup that has started is not judged again: a table created meanwhile
 // must not turn it into a failed one.
 func TestSyncBackupDoesNotRecheckStartedBackups(t *testing.T) {
-	backup := &backupv1alpha1.Backup{ObjectMeta: metav1.ObjectMeta{Name: "b", Namespace: "ns", UID: "uid"}}
+	backup := &backupv1.Backup{ObjectMeta: metav1.ObjectMeta{Name: "b", Namespace: "ns", UID: "uid"}}
 	backup.Status.Path = "ns/db"
 	backup.Status.OperatorBackupRef = backupRef(chiv1.ClickHouseBackupCRDResourceKind, "b")
 	started := &chiv1.ClickHouseBackup{ObjectMeta: metav1.ObjectMeta{Name: "b", Namespace: "ns"}}
@@ -124,7 +124,7 @@ func TestSyncBackupDoesNotRecheckStartedBackups(t *testing.T) {
 
 	status, err := p.SyncBackup(c, backup)
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.BackupStateRunning, status.State)
+	assert.Equal(t, backupv1.BackupStateRunning, status.State)
 }
 
 func TestQueryClickHouse(t *testing.T) {

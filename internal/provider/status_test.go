@@ -32,7 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/event"
 
 	"github.com/openeverest/openeverest/api/v2/contract"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
@@ -221,7 +221,7 @@ func TestStatus(t *testing.T) {
 
 	for _, tc := range []struct {
 		name     string
-		instance *corev1alpha1.Instance
+		instance *oecorev1.Instance
 		live     []client.Object
 		want     want
 	}{
@@ -251,15 +251,15 @@ func TestStatus(t *testing.T) {
 
 		{"operator aborted", standalone, objects([]client.Object{chiIn(aborted)}, servingHost()),
 			want{message: "The operator aborted the change to ClickHouse: Update Service failed",
-				available: controller.Available, problem: corev1alpha1.ReasonEngineError, conn: true}},
+				available: controller.Available, problem: oecorev1.ReasonEngineError, conn: true}},
 		{"aborted without an error message", standalone, []client.Object{chiIn(operatorState{state: chiv1.StatusAborted})},
 			want{message: "The operator aborted the change to ClickHouse: the operator aborted the last change",
-				problem: corev1alpha1.ReasonEngineError}},
+				problem: oecorev1.ReasonEngineError}},
 		{"aborted, newest error read without its time", standalone,
 			[]client.Object{chiIn(operatorState{state: chiv1.StatusAborted, err: "an older error",
 				errs: []string{"2026-11-19T10:00:00.123456789Z FAILED to reconcile CR ns/db", "2026-11-18T10:00:00Z an older error"}})},
 			want{message: "The operator aborted the change to ClickHouse: FAILED to reconcile CR ns/db",
-				problem: corev1alpha1.ReasonEngineError}},
+				problem: oecorev1.ReasonEngineError}},
 		{"spec refused by the operator", standalone,
 			[]client.Object{chiIn(operatorState{state: chiv1.StatusAborted,
 				errs: []string{"[" + chiv1.StatusReasonRemovedSecretRefSyntax + "] user admin uses k8s_secret_password"}})},
@@ -342,7 +342,7 @@ func TestStatus(t *testing.T) {
 		{"replicated: keeper aborted", replicated,
 			objects([]client.Object{chkIn(aborted), wired(chiIn(completed))}, keeperQuorum(), servingHost()),
 			want{message: "The operator aborted the change to ClickHouse Keeper: Update Service failed",
-				available: controller.Available, problem: corev1alpha1.ReasonEngineError, conn: true}},
+				available: controller.Available, problem: oecorev1.ReasonEngineError, conn: true}},
 		{"replicated: ready", replicated,
 			objects([]client.Object{chkIn(completed), wired(chiIn(completed))}, keeperQuorum(), servingHost()),
 			want{converged: true, available: controller.Available, conn: true}},
@@ -373,7 +373,7 @@ func TestStatus(t *testing.T) {
 			if tc.want.upgrading == "" {
 				assert.Empty(t, st.Operations)
 			} else if assert.Len(t, st.Operations, 1) {
-				assert.Equal(t, corev1alpha1.ConditionUpgrading, st.Operations[0].Type)
+				assert.Equal(t, oecorev1.ConditionUpgrading, st.Operations[0].Type)
 				assert.Equal(t, reasonRollingOutImage, st.Operations[0].Reason)
 				assert.Equal(t, tc.want.upgrading, st.Operations[0].Message)
 			}
@@ -383,12 +383,12 @@ func TestStatus(t *testing.T) {
 }
 
 func TestStatusDesiredReplicas(t *testing.T) {
-	addKeeper := func(in *corev1alpha1.Instance) *corev1alpha1.Instance {
-		return withKeeper(in, func(*corev1alpha1.ComponentSpec) {})
+	addKeeper := func(in *oecorev1.Instance) *oecorev1.Instance {
+		return withKeeper(in, func(*oecorev1.ComponentSpec) {})
 	}
 	for _, tc := range []struct {
 		name     string
-		instance *corev1alpha1.Instance
+		instance *oecorev1.Instance
 		want     []controller.ComponentReplicas
 	}{
 		{"standalone", newTestInstance("db", "ns", ""),

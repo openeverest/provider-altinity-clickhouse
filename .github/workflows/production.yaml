@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  OPENEVEREST_VERSION: 2.0.0-alpha.2
+  OPENEVEREST_VERSION: 2.0.0-rc.1
   OPENEVEREST_CHARTS_REF: ""
   OPENEVEREST_MAIN_IMAGE: ghcr.io/openeverest/openeverest-dev:0.0.0
 

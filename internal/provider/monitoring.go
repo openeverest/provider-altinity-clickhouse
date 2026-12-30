@@ -24,7 +24,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
@@ -37,8 +37,8 @@ import (
 // the installation at least once, and stays published while later changes roll
 // the pods, like the connection details. Monitoring extensions turn it into
 // scrape objects.
-func (p *Provider) MonitoringSources(c *controller.Context) (*corev1alpha1.MonitoringSources, error) {
-	sources := &corev1alpha1.MonitoringSources{}
+func (p *Provider) MonitoringSources(c *controller.Context) (*oecorev1.MonitoringSources, error) {
+	sources := &oecorev1.MonitoringSources{}
 	chi := &chiv1.ClickHouseInstallation{}
 	found, err := getOptional(c, chi, c.Name())
 	if err != nil {
@@ -60,8 +60,8 @@ func (p *Provider) MonitoringSources(c *controller.Context) (*corev1alpha1.Monit
 	return sources, nil
 }
 
-func metricsEndpoint(c *controller.Context, component string) corev1alpha1.MetricsEndpoint {
-	return corev1alpha1.MetricsEndpoint{
+func metricsEndpoint(c *controller.Context, component string) oecorev1.MetricsEndpoint {
+	return oecorev1.MetricsEndpoint{
 		Component: component,
 		PodSelector: map[string]string{
 			controller.InstanceLabel:  c.Name(),

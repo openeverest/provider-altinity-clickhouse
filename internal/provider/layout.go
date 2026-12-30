@@ -17,7 +17,7 @@ package provider
 import (
 	"encoding/json"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/definition/topologies/replicated"
@@ -37,7 +37,7 @@ func (l clusterLayout) hosts() int { return l.shards * l.replicas }
 // layoutOf returns the layout the Instance asks for: standalone runs one
 // host without Keeper; replicated runs numShards shards of replicas each,
 // coordinated by Keeper.
-func layoutOf(instance *corev1alpha1.Instance) clusterLayout {
+func layoutOf(instance *oecorev1.Instance) clusterLayout {
 	if instance.GetTopologyType() != common.TopologyReplicated {
 		return clusterLayout{shards: 1, replicas: 1}
 	}
@@ -48,7 +48,7 @@ func layoutOf(instance *corev1alpha1.Instance) clusterLayout {
 func layout(c *controller.Context) clusterLayout { return layoutOf(c.Instance()) }
 
 // numShards returns the replicated topology's number of shards, 1 unless set.
-func numShards(instance *corev1alpha1.Instance) int {
+func numShards(instance *oecorev1.Instance) int {
 	params := instance.GetTopologyParameters()
 	if params == nil || len(params.Raw) == 0 {
 		return 1
@@ -65,7 +65,7 @@ func numShards(instance *corev1alpha1.Instance) int {
 // shard needs at least 2 for high availability; with more shards, 1 is
 // accepted (scale-out without replication). Anything less than that falls
 // back to the default, which validation rejects anyway.
-func replicasPerShard(instance *corev1alpha1.Instance) int {
+func replicasPerShard(instance *oecorev1.Instance) int {
 	engine := instance.Spec.Components[common.ComponentEngine]
 	if engine.Replicas != nil {
 		if r := int(*engine.Replicas); r >= minReplicasPerShard(numShards(instance)) {

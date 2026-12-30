@@ -1,4 +1,4 @@
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: ClusterInstancePreset
 metadata:
   name: clickhouse-standalone
@@ -14,7 +14,7 @@ spec:
     engine:
       replicas: 1
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: ClusterInstancePreset
 metadata:
   name: clickhouse-replicated
@@ -33,7 +33,7 @@ spec:
       storage:
         size: 10Gi
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: ClusterInstancePreset
 metadata:
   name: clickhouse-production

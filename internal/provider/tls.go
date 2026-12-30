@@ -40,7 +40,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-altinity-clickhouse/definition"
@@ -62,7 +62,7 @@ var tlsPath = field.NewPath("spec", "parameters", "tls")
 
 // instanceTLS decodes the TLS parameters of in, with the defaults applied:
 // disabled, and an Issuer of cert-manager.io.
-func instanceTLS(in *corev1alpha1.Instance) (definition.TLSParameters, error) {
+func instanceTLS(in *oecorev1.Instance) (definition.TLSParameters, error) {
 	var params definition.Parameters
 	if raw := in.Spec.Parameters; raw != nil && len(raw.Raw) > 0 {
 		if err := json.Unmarshal(raw.Raw, &params); err != nil {

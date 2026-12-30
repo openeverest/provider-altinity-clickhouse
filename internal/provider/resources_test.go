@@ -22,7 +22,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
 )
@@ -59,7 +59,7 @@ func TestResolveResources(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := resolveResources(corev1alpha1.ComponentSpec{Resources: tt.declared})
+			got := resolveResources(oecorev1.ComponentSpec{Resources: tt.declared})
 			assert.Equal(t, tt.limitCPU, got.Limits.Cpu().String())
 			assert.Equal(t, tt.limitMemory, got.Limits.Memory().String())
 			assert.Equal(t, tt.requestCPU, got.Requests.Cpu().String())
@@ -69,7 +69,7 @@ func TestResolveResources(t *testing.T) {
 }
 
 func TestResolveKeeperResourcesDefaults(t *testing.T) {
-	got := resolveKeeperResources(corev1alpha1.ComponentSpec{Resources: &corev1.ResourceRequirements{Requests: list("250m", "")}})
+	got := resolveKeeperResources(oecorev1.ComponentSpec{Resources: &corev1.ResourceRequirements{Requests: list("250m", "")}})
 	assert.Equal(t, common.KeeperDefaultCPU, got.Limits.Cpu().String())
 	assert.Equal(t, "250m", got.Requests.Cpu().String())
 	assert.Equal(t, common.KeeperDefaultMemory, got.Requests.Memory().String())

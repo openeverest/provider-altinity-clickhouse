@@ -14,7 +14,7 @@
 #            secretName: company-ca   # the CA key pair, in the cert-manager namespace
 #   3. analytics.company.com resolving to "host" of the connection Secret
 #      (analytics-conn) once the LoadBalancer has an address
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: analytics

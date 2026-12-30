@@ -21,8 +21,8 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/controller/validationtest"
 
 	"github.com/openeverest/provider-altinity-clickhouse/internal/common"
@@ -47,15 +47,15 @@ func TestRequiresNodeSpread(t *testing.T) {
 
 	for _, tc := range []struct {
 		name   string
-		policy *commonv1alpha1.SchedulingPolicy
+		policy *commonv1.SchedulingPolicy
 		want   bool
 	}{
 		{name: "unset"},
-		{name: "empty", policy: &commonv1alpha1.SchedulingPolicy{}},
-		{name: "soft hostname spread", policy: &commonv1alpha1.SchedulingPolicy{TopologySpreadConstraints: &soft}},
-		{name: "required zone spread", policy: &commonv1alpha1.SchedulingPolicy{TopologySpreadConstraints: &zone}},
-		{name: "required hostname spread", policy: &commonv1alpha1.SchedulingPolicy{TopologySpreadConstraints: &required}, want: true},
-		{name: "required hostname affinity", policy: &commonv1alpha1.SchedulingPolicy{Affinity: requiredAffinity}, want: true},
+		{name: "empty", policy: &commonv1.SchedulingPolicy{}},
+		{name: "soft hostname spread", policy: &commonv1.SchedulingPolicy{TopologySpreadConstraints: &soft}},
+		{name: "required zone spread", policy: &commonv1.SchedulingPolicy{TopologySpreadConstraints: &zone}},
+		{name: "required hostname spread", policy: &commonv1.SchedulingPolicy{TopologySpreadConstraints: &required}, want: true},
+		{name: "required hostname affinity", policy: &commonv1.SchedulingPolicy{Affinity: requiredAffinity}, want: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -78,10 +78,10 @@ func TestProductionReadinessWarningsAreNonBlocking(t *testing.T) {
 	}, result.Warnings)
 
 	// Every warning can be resolved from the Instance.
-	normal.Spec.Monitoring = &corev1alpha1.InstanceMonitoringSpec{Sources: &corev1alpha1.InstanceMonitoringSources{
-		Metrics: &corev1alpha1.InstanceMetricsSource{Policy: corev1alpha1.MonitoringSourcePolicyAlways},
+	normal.Spec.Monitoring = &oecorev1.InstanceMonitoringSpec{Sources: &oecorev1.InstanceMonitoringSources{
+		Metrics: &oecorev1.InstanceMetricsSource{Policy: oecorev1.MonitoringSourcePolicyAlways},
 	}}
-	normal.Spec.Backup = &corev1alpha1.InstanceBackupSpec{Enabled: true, Storages: []corev1alpha1.InstanceBackupStorage{{}}}
+	normal.Spec.Backup = &oecorev1.InstanceBackupSpec{Enabled: true, Storages: []oecorev1.InstanceBackupStorage{{}}}
 	assert.Empty(t, productionReadinessWarnings(normal))
 }
 
@@ -104,7 +104,7 @@ func TestProductionWarningsDescribePermissiveSetups(t *testing.T) {
 		"spec.parameters.tls.mode: disabled does not enforce TLS-only client connections; the production profile uses requireTLS")
 }
 
-func validationtestInstance(t *testing.T, fixture string) *corev1alpha1.Instance {
+func validationtestInstance(t *testing.T, fixture string) *oecorev1.Instance {
 	t.Helper()
 	return validationtest.Load(t, fixture)
 }

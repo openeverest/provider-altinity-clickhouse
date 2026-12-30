@@ -1,6 +1,6 @@
 # The company CA signs the certificate, which also covers the name clients
 # connect to.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: itest-ch-issuer
@@ -35,7 +35,7 @@ spec:
 ---
 # The user's own certificate Secret; replicated, so the replicas and Keeper
 # verify each other with it too.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: itest-ch-own
@@ -70,7 +70,7 @@ spec:
 ---
 # Refused before anything is created: the certificate does not cover the
 # in-cluster names.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: itest-ch-external-only
