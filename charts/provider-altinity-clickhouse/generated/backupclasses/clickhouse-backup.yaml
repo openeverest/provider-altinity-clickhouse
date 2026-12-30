@@ -5,7 +5,7 @@ kind: BackupClass
 metadata:
   annotations:
     openeverest.io/contract-version: 2.0.0-rc.1
-    openeverest.io/provider-version: 0.6.3
+    openeverest.io/provider-version: 0.7.0
   name: clickhouse-backup
 spec:
   backupStorageClasses:
