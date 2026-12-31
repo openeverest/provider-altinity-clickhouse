@@ -66,7 +66,7 @@ All settings live in `dev/.env` (see `dev/.env.example`). Common options:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `INSTALL_OPENEVEREST` | `true` | Install the released OpenEverest core. |
-| `OPENEVEREST_VERSION` | `2.0.0-rc.1` | Core chart version to install. |
+| `OPENEVEREST_VERSION` | `2.0.0` | Core chart version to install. |
 | `OPENEVEREST_CHART_DIR` | _(unset)_ | Install a local core chart (e.g. `../helm-charts/charts/everest`, relative to the repository root) instead of the released one. |
 | `OPENEVEREST_IMAGE` | _(unset)_ | Core image (`repository:tag`) to run instead of the chart's. |
 | `PROVIDER_NAMESPACE` | `default` | Namespace for the provider + ClickHouse operator. |
@@ -74,11 +74,7 @@ All settings live in `dev/.env` (see `dev/.env.example`). Common options:
 | `DOCKER_REGISTRY_URL` | _(unset)_ | Push images here instead of the cluster's local registry. |
 
 > **Note:** `OPENEVEREST_VERSION` defaults to the core release `go.mod` requires;
-> keep it an exact version. OpenEverest v2 only publishes pre-releases, which
-> Helm's default resolution skips — it would install v1, whose CRDs a v2
-> provider cannot use. A range such as `>=2.0.0-0 <3.0.0` does not help either:
-> SemVer sorts pre-release labels alphabetically, so `2.0.0-dev.4` ranks above
-> `2.0.0-rc.1`. Move it together with the core version in `go.mod`.
+> keep it an exact version and move it together with `go.mod`.
 >
 > While `go.mod` requires a commit of core `main` whose contract has changed
 > since the last release, the chart's stamp is a development value, such as

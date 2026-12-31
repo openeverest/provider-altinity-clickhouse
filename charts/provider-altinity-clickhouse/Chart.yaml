@@ -2,8 +2,8 @@ apiVersion: v2
 name: provider-altinity-clickhouse
 description: A Helm chart for deploying the OpenEverest provider-altinity-clickhouse provider
 type: application
-version: 0.7.0
-appVersion: "0.7.0"
+version: 1.0.0
+appVersion: "1.0.0"
 keywords:
   - openeverest
   - provider
@@ -21,4 +21,4 @@ dependencies:
     version: "0.28.1"
     repository: https://helm.altinity.com/
 annotations:
-  openeverest.io/contract-version: "2.0.0-rc.1"
+  openeverest.io/contract-version: "2.0.0"

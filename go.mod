@@ -10,14 +10,15 @@ require (
 	github.com/cert-manager/cert-manager v1.20.3
 	github.com/google/cel-go v0.31.0
 	github.com/hashicorp/go-version v1.9.0
-	github.com/openeverest/openeverest/api/v2 v2.0.0-rc.1
-	github.com/openeverest/openeverest/backupstorageclasses/v2 v2.0.0-rc.1
-	github.com/openeverest/openeverest/provider-runtime/v2 v2.0.0-rc.1
+	github.com/openeverest/openeverest/api/v2 v2.0.0
+	github.com/openeverest/openeverest/backupstorageclasses/v2 v2.0.0
+	github.com/openeverest/openeverest/provider-runtime/v2 v2.0.0
 	github.com/stretchr/testify v1.12.1
 	helm.sh/helm/v3 v3.22.2
 	k8s.io/api v0.37.4
 	k8s.io/apimachinery v0.37.4
 	k8s.io/client-go v0.37.4
+	k8s.io/utils v0.0.0-20260626114624-be93311217bd
 	sigs.k8s.io/controller-runtime v0.25.3
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2
 	sigs.k8s.io/yaml v1.6.0
@@ -102,7 +103,7 @@ require (
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
-	github.com/openeverest/openeverest/provider-sdk/v2 v2.0.0-rc.1 // indirect
+	github.com/openeverest/openeverest/provider-sdk/v2 v2.0.0 // indirect
 	github.com/pandatix/go-abnf v0.6.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 // indirect
@@ -154,7 +155,6 @@ require (
 	k8s.io/component-base v0.37.4 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20260721132016-d427ff9ee9ad // indirect
-	k8s.io/utils v0.0.0-20260626114624-be93311217bd // indirect
 	oras.land/oras-go/v2 v2.7.1 // indirect
 	sigs.k8s.io/controller-tools v0.23.0 // indirect
 	sigs.k8s.io/gateway-api v1.5.1 // indirect
