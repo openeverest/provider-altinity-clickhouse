@@ -39,6 +39,7 @@ never manages pods directly — all lifecycle work is delegated to the operator.
 
 | provider-altinity-clickhouse | OpenEverest | Altinity ClickHouse operator | Kubernetes |
 |---|---|---|---|
+| `1.0.x` | `2.0.0` | `0.28.x` (`>= 0.28.0`, bundled) | `1.36` – `1.38` |
 | `0.7.x` | `2.0.0-rc.1` | `0.28.x` (`>= 0.28.0`, bundled) | `1.36` – `1.38` |
 | `0.6.x` | `2.0.0-alpha.2` | `0.28.x` (`>= 0.28.0`, bundled) | `1.36` – `1.38` |
 | `0.5.x` | `2.0.0-alpha.2` | `0.28.x` (`>= 0.28.0`, bundled) | `1.36` – `1.38` |
@@ -688,7 +689,7 @@ A `Restore` takes a successful `Backup` of the same Instance or of another one i
 which need not exist any more. To keep the Backups of an Instance when deleting it, set its
 `spec.deletionPolicy` to `Orphan`: the default deletes them with their data.
 
-> **Limitation:** OpenEverest 2.0.0-rc.1 cannot delete a kept Backup while its Instance does not exist: it
+> **Limitation:** OpenEverest 2.0.0 cannot delete a kept Backup while its Instance does not exist: it
 > stays `Deleting`. Delete the Backups you do not need before the Instance.
 
 The target needs the replicated topology: the operator restores tables `ON CLUSTER`, which needs
